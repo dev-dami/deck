@@ -132,14 +132,9 @@ func newClient(r io.Reader, w io.Writer, tap Tap, version string, decode func(st
 	return c
 }
 
-// NewClient2 is NewClient for a peer that wants strict JSON-RPC 2.0: every
-// message it is sent carries "jsonrpc":"2.0".
-func NewClient2(r io.Reader, w io.Writer, tap Tap) *Client {
-	return newClient(r, w, tap, "2.0", nil)
-}
-
-// NewClient2Decode is NewClient2 whose read loop decodes the params of the
-// methods decode knows into Message.Value.
+// NewClient2Decode is NewClient for a peer that wants strict JSON-RPC 2.0
+// ("jsonrpc":"2.0") whose read loop decodes the params of the methods decode
+// knows into Message.Value.
 func NewClient2Decode(r io.Reader, w io.Writer, tap Tap, decode func(method string, params []byte) any) *Client {
 	return newClient(r, w, tap, "2.0", decode)
 }

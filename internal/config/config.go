@@ -155,49 +155,8 @@ type ProviderConfig struct {
 	GrokModels []catwalk.Model `json:"grok_models,omitempty" jsonschema:"-"`
 }
 
-// ToProvider converts the [ProviderConfig] to a [catwalk.Provider].
-func (c *ProviderConfig) ToProvider() catwalk.Provider {
-	// Convert config provider to provider.Provider format
-	provider := catwalk.Provider{
-		Name:   c.Name,
-		ID:     catwalk.InferenceProvider(c.ID),
-		Models: make([]catwalk.Model, len(c.Models)),
-	}
-
-	// Convert models
-	for i, model := range c.Models {
-		provider.Models[i] = catwalk.Model{
-			ID:                     model.ID,
-			Name:                   model.Name,
-			CostPer1MIn:            model.CostPer1MIn,
-			CostPer1MOut:           model.CostPer1MOut,
-			CostPer1MInCached:      model.CostPer1MInCached,
-			CostPer1MOutCached:     model.CostPer1MOutCached,
-			ContextWindow:          model.ContextWindow,
-			DefaultMaxTokens:       model.DefaultMaxTokens,
-			CanReason:              model.CanReason,
-			ReasoningLevels:        model.ReasoningLevels,
-			DefaultReasoningEffort: model.DefaultReasoningEffort,
-			SupportsImages:         model.SupportsImages,
-		}
-	}
-
-	return provider
-}
-
 // SetupGitHubCopilot does nothing: Deck signs in to no model provider.
 func (c *ProviderConfig) SetupGitHubCopilot() {}
-
-// HasAPIKey reports whether the provider's api_key resolves to a usable
-// credential. The stored value is often an unresolved template like
-// $OPENAI_API_KEY, which is not a credential until the variable exists.
-func (c *ProviderConfig) HasAPIKey(resolver VariableResolver) bool {
-	if c.APIKey == "" {
-		return false
-	}
-	v, err := resolver.ResolveValue(c.APIKey)
-	return err == nil && v != ""
-}
 
 type MCPType string
 
@@ -787,18 +746,8 @@ type ToolGrep struct {
 	Timeout *time.Duration `json:"timeout,omitempty" jsonschema:"description=Timeout for the grep tool call,default=5s,example=10s"`
 }
 
-// GetTimeout returns the user-defined timeout or the default.
-func (t ToolGrep) GetTimeout() time.Duration {
-	return ptrValOr(t.Timeout, 5*time.Second)
-}
-
 type ToolGlob struct {
 	Timeout *time.Duration `json:"timeout,omitempty" jsonschema:"description=Timeout for the glob tool call,default=30s,example=10s"`
-}
-
-// GetTimeout returns the user-defined timeout or the default.
-func (t ToolGlob) GetTimeout() time.Duration {
-	return ptrValOr(t.Timeout, 30*time.Second)
 }
 
 // HookConfig defines a user-configured shell command that fires on a hook
@@ -940,26 +889,6 @@ func (c *Config) GetModel(provider, model string) *catwalk.Model {
 	return nil
 }
 
-// ValidateReasoningEffort checks that effort is a reasoning level the
-// given provider/model supports. It returns an error listing the accepted
-// levels when the model cannot use it.
-func (c *Config) ValidateReasoningEffort(provider, modelID, effort string) error {
-	model := c.GetModel(provider, modelID)
-	if model == nil {
-		return fmt.Errorf("model %q not found for provider %q", modelID, provider)
-	}
-	if len(model.ReasoningLevels) == 0 {
-		return fmt.Errorf("model %q does not support reasoning effort", modelID)
-	}
-	if slices.Contains(model.ReasoningLevels, effort) {
-		return nil
-	}
-	return fmt.Errorf(
-		"model %q does not support reasoning effort %q, accepted values: %s",
-		modelID, effort, strings.Join(model.ReasoningLevels, ", "),
-	)
-}
-
 // IsModelAvailable returns true if the provider is enabled and the model
 // exists in its catalog. Unlike GetModel, it rejects disabled providers.
 func (c *Config) IsModelAvailable(provider, model string) bool {
@@ -989,35 +918,8 @@ func (c *Config) IsModelAvailable(provider, model string) bool {
 	return false
 }
 
-func (c *Config) GetProviderForModel(modelType SelectedModelType) *ProviderConfig {
-	model, ok := c.Models[modelType]
-	if !ok {
-		return nil
-	}
-	if providerConfig, ok := c.Providers.Get(model.Provider); ok {
-		return &providerConfig
-	}
-	return nil
-}
-
 func (c *Config) GetModelByType(modelType SelectedModelType) *catwalk.Model {
 	model, ok := c.Models[modelType]
-	if !ok {
-		return nil
-	}
-	return c.GetModel(model.Provider, model.Model)
-}
-
-func (c *Config) LargeModel() *catwalk.Model {
-	model, ok := c.Models[SelectedModelTypeLarge]
-	if !ok {
-		return nil
-	}
-	return c.GetModel(model.Provider, model.Model)
-}
-
-func (c *Config) SmallModel() *catwalk.Model {
-	model, ok := c.Models[SelectedModelTypeSmall]
 	if !ok {
 		return nil
 	}

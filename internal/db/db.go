@@ -42,12 +42,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.deleteFileStmt, err = db.PrepareContext(ctx, deleteFile); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteFile: %w", err)
 	}
-	if q.deleteMCPDisabledServerStmt, err = db.PrepareContext(ctx, deleteMCPDisabledServer); err != nil {
-		return nil, fmt.Errorf("error preparing query DeleteMCPDisabledServer: %w", err)
-	}
-	if q.deleteMCPEnabledServerStmt, err = db.PrepareContext(ctx, deleteMCPEnabledServer); err != nil {
-		return nil, fmt.Errorf("error preparing query DeleteMCPEnabledServer: %w", err)
-	}
 	if q.deleteMessageStmt, err = db.PrepareContext(ctx, deleteMessage); err != nil {
 		return nil, fmt.Errorf("error preparing query DeleteMessage: %w", err)
 	}
@@ -87,12 +81,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.insertLimitSnapshotStmt, err = db.PrepareContext(ctx, insertLimitSnapshot); err != nil {
 		return nil, fmt.Errorf("error preparing query InsertLimitSnapshot: %w", err)
 	}
-	if q.insertMCPDisabledServerStmt, err = db.PrepareContext(ctx, insertMCPDisabledServer); err != nil {
-		return nil, fmt.Errorf("error preparing query InsertMCPDisabledServer: %w", err)
-	}
-	if q.insertMCPEnabledServerStmt, err = db.PrepareContext(ctx, insertMCPEnabledServer); err != nil {
-		return nil, fmt.Errorf("error preparing query InsertMCPEnabledServer: %w", err)
-	}
 	if q.insertTraceSpanStmt, err = db.PrepareContext(ctx, insertTraceSpan); err != nil {
 		return nil, fmt.Errorf("error preparing query InsertTraceSpan: %w", err)
 	}
@@ -125,12 +113,6 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.listFilesBySessionStmt, err = db.PrepareContext(ctx, listFilesBySession); err != nil {
 		return nil, fmt.Errorf("error preparing query ListFilesBySession: %w", err)
-	}
-	if q.listMCPDisabledServersStmt, err = db.PrepareContext(ctx, listMCPDisabledServers); err != nil {
-		return nil, fmt.Errorf("error preparing query ListMCPDisabledServers: %w", err)
-	}
-	if q.listMCPEnabledServersStmt, err = db.PrepareContext(ctx, listMCPEnabledServers); err != nil {
-		return nil, fmt.Errorf("error preparing query ListMCPEnabledServers: %w", err)
 	}
 	if q.listMessagesBySessionStmt, err = db.PrepareContext(ctx, listMessagesBySession); err != nil {
 		return nil, fmt.Errorf("error preparing query ListMessagesBySession: %w", err)
@@ -239,16 +221,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing deleteFileStmt: %w", cerr)
 		}
 	}
-	if q.deleteMCPDisabledServerStmt != nil {
-		if cerr := q.deleteMCPDisabledServerStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing deleteMCPDisabledServerStmt: %w", cerr)
-		}
-	}
-	if q.deleteMCPEnabledServerStmt != nil {
-		if cerr := q.deleteMCPEnabledServerStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing deleteMCPEnabledServerStmt: %w", cerr)
-		}
-	}
 	if q.deleteMessageStmt != nil {
 		if cerr := q.deleteMessageStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing deleteMessageStmt: %w", cerr)
@@ -314,16 +286,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing insertLimitSnapshotStmt: %w", cerr)
 		}
 	}
-	if q.insertMCPDisabledServerStmt != nil {
-		if cerr := q.insertMCPDisabledServerStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing insertMCPDisabledServerStmt: %w", cerr)
-		}
-	}
-	if q.insertMCPEnabledServerStmt != nil {
-		if cerr := q.insertMCPEnabledServerStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing insertMCPEnabledServerStmt: %w", cerr)
-		}
-	}
 	if q.insertTraceSpanStmt != nil {
 		if cerr := q.insertTraceSpanStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing insertTraceSpanStmt: %w", cerr)
@@ -377,16 +339,6 @@ func (q *Queries) Close() error {
 	if q.listFilesBySessionStmt != nil {
 		if cerr := q.listFilesBySessionStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listFilesBySessionStmt: %w", cerr)
-		}
-	}
-	if q.listMCPDisabledServersStmt != nil {
-		if cerr := q.listMCPDisabledServersStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing listMCPDisabledServersStmt: %w", cerr)
-		}
-	}
-	if q.listMCPEnabledServersStmt != nil {
-		if cerr := q.listMCPEnabledServersStmt.Close(); cerr != nil {
-			err = fmt.Errorf("error closing listMCPEnabledServersStmt: %w", cerr)
 		}
 	}
 	if q.listMessagesBySessionStmt != nil {
@@ -554,8 +506,6 @@ type Queries struct {
 	createMessageStmt                    *sql.Stmt
 	createSessionStmt                    *sql.Stmt
 	deleteFileStmt                       *sql.Stmt
-	deleteMCPDisabledServerStmt          *sql.Stmt
-	deleteMCPEnabledServerStmt           *sql.Stmt
 	deleteMessageStmt                    *sql.Stmt
 	deleteSessionStmt                    *sql.Stmt
 	deleteSessionFilesStmt               *sql.Stmt
@@ -569,8 +519,6 @@ type Queries struct {
 	getSessionByIDStmt                   *sql.Stmt
 	insertBehaviorStmt                   *sql.Stmt
 	insertLimitSnapshotStmt              *sql.Stmt
-	insertMCPDisabledServerStmt          *sql.Stmt
-	insertMCPEnabledServerStmt           *sql.Stmt
 	insertTraceSpanStmt                  *sql.Stmt
 	insertUsageStmt                      *sql.Stmt
 	latestLimitSnapshotStmt              *sql.Stmt
@@ -582,8 +530,6 @@ type Queries struct {
 	listAllUserMessagesStmt              *sql.Stmt
 	listFilesByPathStmt                  *sql.Stmt
 	listFilesBySessionStmt               *sql.Stmt
-	listMCPDisabledServersStmt           *sql.Stmt
-	listMCPEnabledServersStmt            *sql.Stmt
 	listMessagesBySessionStmt            *sql.Stmt
 	listMessagesBySessionFromSummaryStmt *sql.Stmt
 	listSessionReadFilesStmt             *sql.Stmt
@@ -620,8 +566,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		createMessageStmt:                    q.createMessageStmt,
 		createSessionStmt:                    q.createSessionStmt,
 		deleteFileStmt:                       q.deleteFileStmt,
-		deleteMCPDisabledServerStmt:          q.deleteMCPDisabledServerStmt,
-		deleteMCPEnabledServerStmt:           q.deleteMCPEnabledServerStmt,
 		deleteMessageStmt:                    q.deleteMessageStmt,
 		deleteSessionStmt:                    q.deleteSessionStmt,
 		deleteSessionFilesStmt:               q.deleteSessionFilesStmt,
@@ -635,8 +579,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getSessionByIDStmt:                   q.getSessionByIDStmt,
 		insertBehaviorStmt:                   q.insertBehaviorStmt,
 		insertLimitSnapshotStmt:              q.insertLimitSnapshotStmt,
-		insertMCPDisabledServerStmt:          q.insertMCPDisabledServerStmt,
-		insertMCPEnabledServerStmt:           q.insertMCPEnabledServerStmt,
 		insertTraceSpanStmt:                  q.insertTraceSpanStmt,
 		insertUsageStmt:                      q.insertUsageStmt,
 		latestLimitSnapshotStmt:              q.latestLimitSnapshotStmt,
@@ -648,8 +590,6 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listAllUserMessagesStmt:              q.listAllUserMessagesStmt,
 		listFilesByPathStmt:                  q.listFilesByPathStmt,
 		listFilesBySessionStmt:               q.listFilesBySessionStmt,
-		listMCPDisabledServersStmt:           q.listMCPDisabledServersStmt,
-		listMCPEnabledServersStmt:            q.listMCPEnabledServersStmt,
 		listMessagesBySessionStmt:            q.listMessagesBySessionStmt,
 		listMessagesBySessionFromSummaryStmt: q.listMessagesBySessionFromSummaryStmt,
 		listSessionReadFilesStmt:             q.listSessionReadFilesStmt,

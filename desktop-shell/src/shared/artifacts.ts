@@ -26,17 +26,6 @@ export const ARTIFACT_LIMITS = {
   buildMs: 30_000,
 } as const;
 
-const ENTRY_EXTENSIONS: Record<ArtifactKind, readonly string[]> = {
-  markdown: [".md"],
-  html: [".html"],
-  svg: [".svg"],
-  react: [".tsx", ".jsx"],
-};
-
-export function entryFits(kind: ArtifactKind, entrypoint: string): boolean {
-  return ENTRY_EXTENSIONS[kind].some((ext) => entrypoint.endsWith(ext));
-}
-
 const MEDIA_TYPES: Record<string, string> = {
   ".md": "text/markdown; charset=utf-8",
   ".html": "text/html; charset=utf-8",

@@ -465,13 +465,6 @@ func (l *List) Invalidate(item Item) {
 	delete(l.cache, item)
 }
 
-// InvalidateFrozen drops the frozen flag (and stored content) for the
-// given item. Equivalent to Invalidate but exposed under the F6
-// frozen-items vocabulary so external callers can express intent.
-func (l *List) InvalidateFrozen(item Item) {
-	delete(l.cache, item)
-}
-
 // retainCacheFor drops every cache entry whose key is not in the given
 // item set. Used by SetItems to keep entries for stable items while
 // dropping entries for removed ones.
@@ -528,18 +521,6 @@ func (l *List) EndSelectionDrag() {
 		// (un-highlighted) frozen entry.
 		delete(l.cache, k)
 	}
-}
-
-// ScrollToIndex scrolls the list to the given item index.
-func (l *List) ScrollToIndex(index int) {
-	if index < 0 {
-		index = 0
-	}
-	if index >= len(l.items) {
-		index = len(l.items) - 1
-	}
-	l.offsetIdx = index
-	l.offsetLine = 0
 }
 
 // ScrollBy scrolls the list by the given number of lines.

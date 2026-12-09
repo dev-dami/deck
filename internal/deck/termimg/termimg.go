@@ -96,13 +96,6 @@ func KittyCells(row, cols int) string {
 	return b.String()
 }
 
-// KittyMark is one row of placeholder cells for image id, coloured with the
-// exact 24-bit colour that names it (written directly: a colour library's
-// conversions can be off by one, which would name another image).
-func KittyMark(id uint32, cols int) string {
-	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", id>>16&0xFF, id>>8&0xFF, id&0xFF) + KittyCells(0, cols) + "\x1b[39m"
-}
-
 // KittyColor is the 24-bit colour that names image id to the terminal.
 func KittyColor(id uint32) string { return fmt.Sprintf("#%06X", id&0xFFFFFF) }
 

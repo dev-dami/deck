@@ -60,7 +60,7 @@ import {
   toolName,
 } from "../actions";
 import { agentColour, agentKind, agentRole, agentTint } from "../agents";
-import { firstLine, foldsBody, type Handoff, type HandoffState, handoffOf, subTasks } from "../handoff";
+import { firstLine, foldsBody, type Handoff, type HandoffState, handoffOf, subTasks } from "@web/handoff";
 import { type Brief, briefOf } from "@web/subthreads";
 import { CARD } from "./kit/card";
 import type { RoomNotice } from "../attention";

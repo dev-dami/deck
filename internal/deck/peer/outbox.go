@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -219,16 +218,4 @@ func (s *Service) flush(ctx context.Context) int {
 		cancel()
 	}
 	return s.out.len()
-}
-
-// execOK runs op on cl and turns a tool error into an error.
-func execOK(ctx context.Context, cl *Client, op string, args any) error {
-	r, err := cl.Execute(ctx, op, args)
-	if err != nil {
-		return err
-	}
-	if r.IsError {
-		return errors.New(Sanitize(truncate(r.Text(), 200)))
-	}
-	return nil
 }

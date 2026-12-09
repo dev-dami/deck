@@ -4563,26 +4563,6 @@ func (m *UI) insertCompletionText(text string) bool {
 // popup.
 type agentCompletionsMsg struct{}
 
-// openAgentCompletions opens the $ popup on what is known at once, and asks
-// the CLIs that have not listed their models yet.
-func (m *UI) openAgentCompletions() tea.Cmd {
-	m.completions.SetAgentItems(m.agentCompletionItems())
-	picker, ok := m.com.Workspace.(workspace.AgentPicker)
-	if !ok {
-		return nil
-	}
-	sessionID := ""
-	if m.session != nil {
-		sessionID = m.session.ID
-	}
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		_, _ = picker.AgentModelChoices(ctx, sessionID)
-		return agentCompletionsMsg{}
-	}
-}
-
 // agentCompletionItems is every agent with every model it offers, its
 // current model first.
 func (m *UI) agentCompletionItems() []completions.AgentItem {
@@ -5368,12 +5348,6 @@ func (m *UI) openCommandsDialog() tea.Cmd {
 	m.dialog.OpenDialog(commands)
 
 	return nil
-}
-
-// openReasoningDialog opens the reasoning effort dialog.
-func (m *UI) openReasoningDialog() tea.Cmd {
-	// Efforts are picked per model, in the model picker.
-	return m.fetchAgentModels()
 }
 
 // openNotificationsDialog opens the notification style picker dialog.

@@ -125,8 +125,3 @@ export function resetGlobalLayout(): void {
   const now = saved();
   if (now.global !== null) write({ ...now, global: null });
 }
-
-// For the tests: forget what was read.
-export function resetLayoutStore(): void {
-  current = null;
-}

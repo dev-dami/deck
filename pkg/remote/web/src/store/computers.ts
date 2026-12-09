@@ -1,3 +1,4 @@
+import { isRecord } from "../protocol";
 import { dbDelete, dbGetAll, dbPut, memoryBackend, setBackendForTests } from "./db";
 
 // Computer record for the hosted v3 Computers list (plan §8 B4, §9 shared
@@ -36,10 +37,6 @@ function isPhoneKey(v: unknown): v is PhoneKeyRecord {
 }
 
 const STORE = "computers";
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 function decodeRow(v: unknown): ComputerRecord | null {
   if (!isRecord(v)) return null;

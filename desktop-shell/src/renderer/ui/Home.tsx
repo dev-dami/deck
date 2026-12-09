@@ -3,6 +3,7 @@ import { sessionTitle } from "@web/state";
 import { toMillis } from "@web/time";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from "react";
 import { cn } from "../lib/cn";
+import { useNow } from "../limitsState";
 import type { ProjectApi, Usage, UsageDay, UsageLimit } from "../project";
 import { BarChart3, Calendar, Clock, Gauge, Loader2, ShieldQuestion } from "./icons";
 import { Tick } from "./kit/motion";
@@ -30,7 +31,7 @@ export interface HomeProps {
 
 export function Home({ api, sessions, onOpen }: HomeProps) {
   const usage = useHomeUsage(api);
-  const now = useNow();
+  const now = useNow(60_000);
   const recent = useMemo(() => [...sessions].sort((a, b) => toMillis(b.updated_at) - toMillis(a.updated_at)), [sessions]);
   const live = recent.filter((s) => s.busy || s.pending > 0);
   return (
@@ -89,16 +90,6 @@ function useHomeUsage(api: ProjectApi | undefined): Usage | null {
     };
   }, [api]);
   return usage;
-}
-
-// The time, a minute at a time, for the "ago"s.
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(t);
-  }, []);
-  return now;
 }
 
 const startOfDay = (ms: number) => {

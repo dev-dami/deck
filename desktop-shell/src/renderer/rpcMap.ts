@@ -342,10 +342,6 @@ function toTab(v: unknown): BrowserTab | null {
   };
 }
 
-export function toBrowserTab(v: unknown): BrowserTab | null {
-  return toTab(v);
-}
-
 // The room the state is about comes from session_id, which is present even
 // when the room has no tab left.
 export function toBrowserState(r: unknown): (BrowserStateResponse & { session_id: string }) | null {

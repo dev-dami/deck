@@ -56,9 +56,6 @@ type Answer struct {
 	Notes       map[string]string `json:"notes,omitempty"`
 }
 
-// HasNotes reports whether any notes were attached.
-func (a Answer) HasNotes() bool { return len(a.Notes) > 0 }
-
 // Request is the service envelope published to the UI. It contains
 // one or more Questions. A single question renders without tabs;
 // multiple questions render as a tabbed form with confirmation.

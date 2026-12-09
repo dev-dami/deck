@@ -200,24 +200,6 @@ func InputCursor(t *styles.Styles, cur *tea.Cursor) *tea.Cursor {
 	return cur
 }
 
-// adjustOnboardingInputCursor removes the dialog view frame offset from an
-// input cursor. Onboarding dialogs render without Dialog.View frame, while
-// InputCursor includes that frame offset for regular dialogs.
-func adjustOnboardingInputCursor(t *styles.Styles, cur *tea.Cursor) *tea.Cursor {
-	if cur == nil {
-		return nil
-	}
-
-	dialogStyle := t.Dialog.View
-	cur.X -= dialogStyle.GetBorderLeftSize() +
-		dialogStyle.GetPaddingLeft() +
-		dialogStyle.GetMarginLeft()
-	cur.Y -= dialogStyle.GetBorderTopSize() +
-		dialogStyle.GetPaddingTop() +
-		dialogStyle.GetMarginTop()
-	return cur
-}
-
 // renameCursorOffset adjusts a cursor returned by an inline list item's
 // text input so it lands at the correct screen position inside a dialog
 // that is showing a rename prompt. The math accounts for the dialog

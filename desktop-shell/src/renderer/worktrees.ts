@@ -119,8 +119,6 @@ export interface CapsuleFile {
   binary: boolean;
 }
 
-export const EMPTY_WORK: Work = { worktrees: [], capsules: [] };
-
 export function toWorktree(o: Obj): Worktree {
   return {
     name: str(o, "name"),

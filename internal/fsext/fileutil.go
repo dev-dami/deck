@@ -23,43 +23,6 @@ type FileInfo struct {
 	ModTime time.Time
 }
 
-func SkipHidden(path string) bool {
-	// Check for hidden files (starting with a dot)
-	base := filepath.Base(path)
-	if base != "." && strings.HasPrefix(base, ".") {
-		return true
-	}
-
-	commonIgnoredDirs := map[string]bool{
-		".deck":            true,
-		"node_modules":     true,
-		"vendor":           true,
-		"dist":             true,
-		"build":            true,
-		"target":           true,
-		".git":             true,
-		".idea":            true,
-		".vscode":          true,
-		"__pycache__":      true,
-		"bin":              true,
-		"obj":              true,
-		"out":              true,
-		"coverage":         true,
-		"logs":             true,
-		"generated":        true,
-		"bower_components": true,
-		"jspm_packages":    true,
-	}
-
-	parts := strings.SplitSeq(path, string(os.PathSeparator))
-	for part := range parts {
-		if commonIgnoredDirs[part] {
-			return true
-		}
-	}
-	return false
-}
-
 // FastGlobWalker provides gitignore-aware file walking with fastwalk
 // It uses hierarchical ignore checking like git does, checking .gitignore/.deckignore
 // files in each directory from the root to the target path.
@@ -95,12 +58,6 @@ func Glob(pattern string, cwd string, limit int) ([]string, bool, error) {
 // GlobGitignoreAware globs files respecting gitignore.
 func GlobGitignoreAware(pattern string, cwd string, limit int) ([]string, bool, error) {
 	return globWithDoubleStar(context.Background(), pattern, cwd, limit, true)
-}
-
-// GlobGitignoreAwareCtx is like [GlobGitignoreAware] but stops early when ctx
-// is cancelled (e.g. on timeout), returning whatever was found so far.
-func GlobGitignoreAwareCtx(ctx context.Context, pattern, cwd string, limit int) ([]string, bool, error) {
-	return globWithDoubleStar(ctx, pattern, cwd, limit, true)
 }
 
 func globWithDoubleStar(ctx context.Context, pattern, searchPath string, limit int, gitignore bool) ([]string, bool, error) {
@@ -226,15 +183,6 @@ func DirTrim(pwd string, lim int) string {
 	return out
 }
 
-// PathOrPrefix returns the prefix if the path starts with it, or falls back to
-// the path otherwise.
-func PathOrPrefix(path, prefix string) string {
-	if HasPrefix(path, prefix) {
-		return prefix
-	}
-	return path
-}
-
 // HasPrefix checks if the given path starts with the specified prefix.
 // Uses filepath.Rel to determine if path is within prefix.
 func HasPrefix(path, prefix string) bool {
@@ -244,22 +192,6 @@ func HasPrefix(path, prefix string) bool {
 	}
 	// If path is within prefix, Rel will not return a path starting with ".."
 	return !strings.HasPrefix(rel, "..")
-}
-
-// ToUnixLineEndings converts Windows line endings (CRLF) to Unix line endings (LF).
-func ToUnixLineEndings(content string) (string, bool) {
-	if strings.Contains(content, "\r\n") {
-		return strings.ReplaceAll(content, "\r\n", "\n"), true
-	}
-	return content, false
-}
-
-// ToWindowsLineEndings converts Unix line endings (LF) to Windows line endings (CRLF).
-func ToWindowsLineEndings(content string) (string, bool) {
-	if !strings.Contains(content, "\r\n") {
-		return strings.ReplaceAll(content, "\n", "\r\n"), true
-	}
-	return content, false
 }
 
 func truncate[T any](input []T, limit int) ([]T, bool) {

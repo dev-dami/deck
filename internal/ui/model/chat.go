@@ -730,13 +730,6 @@ func (m *Chat) ScrollToSelected() tea.Cmd {
 	return m.showScrollbar()
 }
 
-// ScrollToIndex scrolls the chat view to the item at the given index.
-func (m *Chat) ScrollToIndex(index int) tea.Cmd {
-	m.list.ScrollToIndex(index)
-	m.follow = m.AtBottom() // Disable follow mode if user scrolls up
-	return m.showScrollbar()
-}
-
 // showScrollbar makes the scrollbar visible and returns a command to hide it after timeout.
 func (m *Chat) showScrollbar() tea.Cmd {
 	// Only start timer for "default" mode

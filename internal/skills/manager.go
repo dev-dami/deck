@@ -86,13 +86,6 @@ func NewManager(allSkills, activeSkills []*Skill, states []*SkillState, opts ...
 	return m
 }
 
-// AllSkills returns the deduplicated list of all discovered skills.
-func (m *Manager) AllSkills() []*Skill {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	return m.allSkills
-}
-
 // ActiveSkills returns the post-filter list of active skills (after
 // removing disabled entries).
 func (m *Manager) ActiveSkills() []*Skill {

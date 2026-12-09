@@ -171,13 +171,6 @@ func (s *ConfigStore) Resolve(key string) (string, error) {
 	return r.ResolveValue(key)
 }
 
-// KnownProviders returns the list of known providers.
-func (s *ConfigStore) KnownProviders() []catwalk.Provider {
-	s.writeMu.RLock()
-	defer s.writeMu.RUnlock()
-	return s.knownProviders
-}
-
 // SetupAgents configures the coder and task agents on the config.
 func (s *ConfigStore) SetupAgents() {
 	s.Config().SetupAgents()
@@ -188,13 +181,6 @@ func (s *ConfigStore) Overrides() *RuntimeOverrides {
 	s.writeMu.RLock()
 	defer s.writeMu.RUnlock()
 	return &s.overrides
-}
-
-// LoadedPaths returns the config file paths that were successfully loaded.
-func (s *ConfigStore) LoadedPaths() []string {
-	s.writeMu.RLock()
-	defer s.writeMu.RUnlock()
-	return slices.Clone(s.loadedPaths)
 }
 
 // lockConfig acquires both the in-process mutex and a cross-process flock
@@ -560,20 +546,6 @@ func (s *ConfigStore) refreshSnapshotOf(path string) {
 	s.snapshots[abs] = snap
 }
 
-// mutateInMemory applies a copy-on-write change to the config without
-// persisting. Under writeMu it clones the live config, lets mutate edit the
-// clone, and publishes it. This is the single primitive every in-memory
-// config change goes through, so a published Config is never mutated in
-// place and readers always see a consistent snapshot.
-func (s *ConfigStore) mutateInMemory(mutate func(*Config)) {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-
-	nc := s.Config().cloneForWrite()
-	mutate(nc)
-	s.setConfig(nc)
-}
-
 // update applies a copy-on-write change and persists the reported fields.
 // mutate edits the clone and returns the JSON-path fields to write to disk;
 // because the clone already reflects the change, no reload is needed.
@@ -602,20 +574,6 @@ func (s *ConfigStore) updateLocked(scope Scope, mutate func(*Config) map[string]
 		s.captureStalenessSnapshot(append(slices.Clone(s.loadedPaths), path))
 	}
 	return nil
-}
-
-// OverridePreferredModel sets the preferred model for the given type in
-// memory only, without persisting. It is for per-run overrides (such as the
-// non-interactive --model flags) that must not be written to the user's
-// config file.
-func (s *ConfigStore) OverridePreferredModel(modelType SelectedModelType, model SelectedModel) {
-	s.mutateInMemory(func(c *Config) {
-		if c.Models == nil {
-			c.Models = make(map[SelectedModelType]SelectedModel)
-		}
-		c.Models[modelType] = model
-		s.pinPreferredModelLocked(modelType, model)
-	})
 }
 
 // pinPreferredModelLocked records a model choice made in this instance so
@@ -699,14 +657,6 @@ func (s *ConfigStore) SetCompactMode(scope Scope, enabled bool) error {
 	return s.update(scope, func(c *Config) map[string]any {
 		c.ensureTUI().CompactMode = enabled
 		return map[string]any{"options.tui.compact_mode": enabled}
-	})
-}
-
-// SetTransparentBackground sets the transparent background setting and persists it.
-func (s *ConfigStore) SetTransparentBackground(scope Scope, enabled bool) error {
-	return s.update(scope, func(c *Config) map[string]any {
-		c.ensureTUI().Transparent = &enabled
-		return map[string]any{"options.tui.transparent": enabled}
 	})
 }
 
@@ -953,39 +903,6 @@ func tokenFields(providerID string, token *oauth.Token) map[string]any {
 		fields[fmt.Sprintf("providers.%s.api_key", providerID)] = token.AccessToken
 	}
 	return fields
-}
-
-// WaitForTokenChange blocks until SignalAuthComplete is called for the
-// given provider or the context is cancelled. It is used by OnAuthRefresh
-// callbacks to wait for interactive re-authentication to complete before
-// retrying a failed request. The channel is created atomically with the
-// wait registration so a concurrent SignalAuthComplete cannot miss it.
-func (s *ConfigStore) WaitForTokenChange(ctx context.Context, providerID string) error {
-	s.authSignalMu.Lock()
-	ch, ok := s.authSignals[providerID]
-	if !ok {
-		ch = make(chan struct{})
-		if s.authSignals == nil {
-			s.authSignals = make(map[string]chan struct{})
-		}
-		s.authSignals[providerID] = ch
-	}
-	s.authSignalMu.Unlock()
-
-	select {
-	case <-ch:
-		// Remove the consumed signal so a subsequent
-		// SignalAuthComplete does not close an already-closed
-		// channel.
-		s.authSignalMu.Lock()
-		if s.authSignals[providerID] == ch {
-			delete(s.authSignals, providerID)
-		}
-		s.authSignalMu.Unlock()
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
 }
 
 // SignalAuthComplete unblocks any goroutine waiting in WaitForTokenChange

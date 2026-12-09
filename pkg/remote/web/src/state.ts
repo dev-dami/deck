@@ -326,7 +326,3 @@ export function sessionTitle(s: Session | undefined): string {
 export function sessionMode(s: Session | undefined): Mode | null {
   return s !== undefined && isMode(s.mode) ? s.mode : null;
 }
-
-export function isBusy(state: AppState, sessionId: string): boolean {
-  return state.sessions.find((s) => s.id === sessionId)?.busy ?? false;
-}

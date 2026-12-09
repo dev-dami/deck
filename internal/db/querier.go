@@ -16,8 +16,6 @@ type Querier interface {
 	CreateMessage(ctx context.Context, arg CreateMessageParams) (Message, error)
 	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
 	DeleteFile(ctx context.Context, id string) error
-	DeleteMCPDisabledServer(ctx context.Context, name string) error
-	DeleteMCPEnabledServer(ctx context.Context, name string) error
 	DeleteMessage(ctx context.Context, id string) error
 	DeleteSession(ctx context.Context, id string) error
 	DeleteSessionFiles(ctx context.Context, sessionID string) error
@@ -31,8 +29,6 @@ type Querier interface {
 	GetSessionByID(ctx context.Context, id string) (Session, error)
 	InsertBehavior(ctx context.Context, arg InsertBehaviorParams) error
 	InsertLimitSnapshot(ctx context.Context, arg InsertLimitSnapshotParams) error
-	InsertMCPDisabledServer(ctx context.Context, name string) error
-	InsertMCPEnabledServer(ctx context.Context, name string) error
 	InsertTraceSpan(ctx context.Context, arg InsertTraceSpanParams) error
 	InsertUsage(ctx context.Context, arg InsertUsageParams) error
 	LatestLimitSnapshot(ctx context.Context, arg LatestLimitSnapshotParams) (LatestLimitSnapshotRow, error)
@@ -52,8 +48,6 @@ type Querier interface {
 	ListAllUserMessages(ctx context.Context) ([]Message, error)
 	ListFilesByPath(ctx context.Context, path string) ([]File, error)
 	ListFilesBySession(ctx context.Context, sessionID string) ([]File, error)
-	ListMCPDisabledServers(ctx context.Context) ([]string, error)
-	ListMCPEnabledServers(ctx context.Context) ([]string, error)
 	ListMessagesBySession(ctx context.Context, sessionID string) ([]Message, error)
 	// Messages from the summary onward, which is all a compacted session sends.
 	// created_at has one-second resolution, so a few messages preceding the

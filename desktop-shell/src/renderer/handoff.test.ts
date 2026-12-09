@@ -1,6 +1,6 @@
 import type { Message } from "@web/protocol";
 import { describe, expect, test } from "vitest";
-import { firstLine, foldsBody, handoffOf, subTasks } from "./handoff";
+import { firstLine, foldsBody, handoffOf, subTasks } from "@web/handoff";
 
 describe("handoffOf", () => {
   test("reads the recipients and the message", () => {

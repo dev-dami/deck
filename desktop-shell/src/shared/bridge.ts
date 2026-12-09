@@ -207,7 +207,6 @@ export type RpcMethod = (typeof RPC_METHODS)[number];
 
 // Main-only methods: never add these to RPC_METHODS/the renderer allowlist.
 export const BROWSER_CONTROLLER_METHODS = ["RegisterBrowserController", "UnregisterBrowserController", "BrowserResult", "BrowserUpdate", "BrowserOrigin"] as const;
-export type MainRpcMethod = RpcMethod | (typeof BROWSER_CONTROLLER_METHODS)[number];
 
 // Protobuf/IPC image bytes arrive as Uint8Array. Only the JSON/MCP wire
 // base64-encodes them; an image is never a base64 text tool result.
@@ -248,13 +247,6 @@ export type BrowserCommand =
   // wait: for text on the page, for the load to finish, or for ms; timeout_s bounds the first two.
   | { action: "wait"; tab_id: string; text?: string; load?: boolean; ms?: number; timeout_s?: number }
   | { action: "handoff"; tab_id: string; target_agent: string };
-
-export interface BrowserActionRequest {
-  session_id: string;
-  // Renderer = user: any tab of this session is controllable. Navigation
-  // commands imply Take control; release_control explicitly resumes agents.
-  command: BrowserCommand;
-}
 
 export interface BrowserTab {
   id: string;

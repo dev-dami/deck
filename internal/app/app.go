@@ -152,16 +152,6 @@ func (app *App) Events(ctx context.Context) <-chan pubsub.Event[tea.Msg] {
 	return app.events.Subscribe(ctx)
 }
 
-// SendEvent publishes a message to all event subscribers.
-func (app *App) SendEvent(msg tea.Msg) {
-	app.events.Publish(pubsub.UpdatedEvent, msg)
-}
-
-// AgentNotifications returns the broker for agent notification events.
-func (app *App) AgentNotifications() *pubsub.Broker[notify.Notification] {
-	return app.agentNotifications
-}
-
 // RunCompletions returns the broker for the authoritative per-run
 // terminal RunComplete events. The dispatcher (backend.runAgent) uses
 // it to emit a reliable terminal event when a run fails before the

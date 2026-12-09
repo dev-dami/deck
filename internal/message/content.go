@@ -2,7 +2,6 @@ package message
 
 import (
 	"encoding/base64"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -144,16 +143,6 @@ type ShellCommand struct {
 }
 
 func (ShellCommand) isPart() {}
-
-// HasShellCommand reports whether the message contains any ShellCommand parts.
-func (m *Message) HasShellCommand() bool {
-	for _, part := range m.Parts {
-		if _, ok := part.(ShellCommand); ok {
-			return true
-		}
-	}
-	return false
-}
 
 // ShellCommands returns all ShellCommand parts from the message.
 func (m *Message) ShellCommands() []ShellCommand {
@@ -407,38 +396,6 @@ func (m *Message) AppendReasoningContentBuf(buf *StreamBuffer, delta string) {
 	}
 }
 
-func (m *Message) AppendThoughtSignature(signature string, toolCallID string) {
-	for i, part := range m.Parts {
-		if c, ok := part.(ReasoningContent); ok {
-			m.Parts[i] = ReasoningContent{
-				Thinking:         c.Thinking,
-				ThoughtSignature: c.ThoughtSignature + signature,
-				ToolID:           toolCallID,
-				Signature:        c.Signature,
-				StartedAt:        c.StartedAt,
-				FinishedAt:       c.FinishedAt,
-			}
-			return
-		}
-	}
-	m.Parts = append(m.Parts, ReasoningContent{ThoughtSignature: signature})
-}
-
-func (m *Message) AppendReasoningSignature(signature string) {
-	for i, part := range m.Parts {
-		if c, ok := part.(ReasoningContent); ok {
-			m.Parts[i] = ReasoningContent{
-				Thinking:   c.Thinking,
-				Signature:  c.Signature + signature,
-				StartedAt:  c.StartedAt,
-				FinishedAt: c.FinishedAt,
-			}
-			return
-		}
-	}
-	m.Parts = append(m.Parts, ReasoningContent{Signature: signature})
-}
-
 func (m *Message) FinishThinking() {
 	for i, part := range m.Parts {
 		if c, ok := part.(ReasoningContent); ok {
@@ -469,38 +426,6 @@ func (m *Message) ThinkingDuration() time.Duration {
 	return time.Duration(endTime-reasoning.StartedAt) * time.Second
 }
 
-func (m *Message) FinishToolCall(toolCallID string) {
-	for i, part := range m.Parts {
-		if c, ok := part.(ToolCall); ok {
-			if c.ID == toolCallID {
-				m.Parts[i] = ToolCall{
-					ID:       c.ID,
-					Name:     c.Name,
-					Input:    c.Input,
-					Finished: true,
-				}
-				return
-			}
-		}
-	}
-}
-
-func (m *Message) AppendToolCallInput(toolCallID string, inputDelta string) {
-	for i, part := range m.Parts {
-		if c, ok := part.(ToolCall); ok {
-			if c.ID == toolCallID {
-				m.Parts[i] = ToolCall{
-					ID:       c.ID,
-					Name:     c.Name,
-					Input:    c.Input + inputDelta,
-					Finished: c.Finished,
-				}
-				return
-			}
-		}
-	}
-}
-
 func (m *Message) AddToolCall(tc ToolCall) {
 	for i, part := range m.Parts {
 		if c, ok := part.(ToolCall); ok {
@@ -513,31 +438,6 @@ func (m *Message) AddToolCall(tc ToolCall) {
 	m.Parts = append(m.Parts, tc)
 }
 
-func (m *Message) SetToolCalls(tc []ToolCall) {
-	// remove any existing tool call part it could have multiple
-	parts := make([]ContentPart, 0)
-	for _, part := range m.Parts {
-		if _, ok := part.(ToolCall); ok {
-			continue
-		}
-		parts = append(parts, part)
-	}
-	m.Parts = parts
-	for _, toolCall := range tc {
-		m.Parts = append(m.Parts, toolCall)
-	}
-}
-
-func (m *Message) AddToolResult(tr ToolResult) {
-	m.Parts = append(m.Parts, tr)
-}
-
-func (m *Message) SetToolResults(tr []ToolResult) {
-	for _, toolResult := range tr {
-		m.Parts = append(m.Parts, toolResult)
-	}
-}
-
 // Clone returns a deep copy of the message with an independent Parts slice.
 // This prevents race conditions when the message is modified concurrently.
 func (m *Message) Clone() Message {
@@ -545,23 +445,6 @@ func (m *Message) Clone() Message {
 	clone.Parts = make([]ContentPart, len(m.Parts))
 	copy(clone.Parts, m.Parts)
 	return clone
-}
-
-// ResetStreamedContent removes all parts that were added during streaming
-// (text, reasoning, tool calls, finish) so the message is ready for a
-// retry. Non-streamed parts (images, binary attachments, tool results,
-// shell commands) are preserved.
-func (m *Message) ResetStreamedContent() {
-	kept := m.Parts[:0]
-	for _, part := range m.Parts {
-		switch part.(type) {
-		case TextContent, ReasoningContent, ToolCall, Finish:
-			// Drop streamed parts.
-		default:
-			kept = append(kept, part)
-		}
-	}
-	m.Parts = kept
 }
 
 func (m *Message) AddFinish(reason FinishReason, message, details string) {
@@ -585,36 +468,4 @@ func (m *Message) SetTurnEnd(end string) {
 			return
 		}
 	}
-}
-
-func (m *Message) AddImageURL(url, detail string) {
-	m.Parts = append(m.Parts, ImageURLContent{URL: url, Detail: detail})
-}
-
-func (m *Message) AddBinary(mimeType string, data []byte) {
-	m.Parts = append(m.Parts, BinaryContent{MIMEType: mimeType, Data: data})
-}
-
-func PromptWithTextAttachments(prompt string, attachments []Attachment) string {
-	var sb strings.Builder
-	sb.WriteString(prompt)
-	addedAttachments := false
-	for _, content := range attachments {
-		if !content.IsText() {
-			continue
-		}
-		if !addedAttachments {
-			sb.WriteString("\n<system_info>The files below have been attached by the user, consider them in your response</system_info>\n")
-			addedAttachments = true
-		}
-		if content.FilePath != "" {
-			fmt.Fprintf(&sb, "<file path='%s'>\n", content.FilePath)
-		} else {
-			sb.WriteString("<file>\n")
-		}
-		sb.WriteString("\n")
-		sb.Write(content.Content)
-		sb.WriteString("\n</file>\n")
-	}
-	return sb.String()
 }

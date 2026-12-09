@@ -1,5 +1,7 @@
 // Colour arithmetic on #rrggbb strings, for the icons' shades. Pure.
 
+import { luminance } from "@web/theme";
+
 export type Rgb = [number, number, number];
 
 export function parseHex(hex: string): Rgb {
@@ -27,16 +29,6 @@ export const darken = (c: string, t: number) => mix(c, "#000000", t);
 export function rgba(c: string, alpha: number): string {
   const [r, g, b] = parseHex(c);
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
-
-// Relative luminance (WCAG), 0 for black to 1 for white.
-export function luminance(c: string): number {
-  const lin = (v: number) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  const [r, g, b] = parseHex(c);
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
 // The WCAG contrast ratio of two colours, from 1 to 21.

@@ -54,7 +54,3 @@ export async function recordSubmitted(action: SubmittedAction): Promise<void> {
     await dbDelete(STORE, old.qid);
   }
 }
-
-export async function removeSubmitted(qid: string): Promise<void> {
-  await dbDelete(STORE, qid);
-}

@@ -4,15 +4,12 @@ import (
 	"cmp"
 	"fmt"
 	"image/color"
-	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/dev-dami/deck/internal/home"
 	"github.com/dev-dami/deck/internal/ui/styles"
-	"golang.org/x/text/cases"
-	"golang.org/x/text/language"
 )
 
 // PrettyPath formats a file path with home directory shortening and applies
@@ -43,14 +40,6 @@ func PrettyPathInline(t *styles.Styles, path, branch string, width int) string {
 		formatted = ansi.Truncate(combined, width, "…")
 	}
 	return t.Sidebar.WorkingDir.Width(width).Render(formatted)
-}
-
-// FormatReasoningEffort formats a reasoning effort level for display.
-func FormatReasoningEffort(effort string) string {
-	if effort == "xhigh" {
-		return "X-High"
-	}
-	return cases.Title(language.English).String(effort)
 }
 
 // ModelContextInfo contains token usage and cost information for a model.
@@ -145,28 +134,6 @@ func formatTokensAndCost(t *styles.Styles, tokens, contextWindow int64, cost flo
 	}
 
 	return fmt.Sprintf("%s %s", formattedTokens, formattedCost)
-}
-
-// FormatCredits formats an integer with comma separators for thousands.
-func FormatCredits(n int) string {
-	s := strconv.FormatInt(int64(n), 10)
-	if n < 1000 {
-		return s
-	}
-	// Calculate how many digits before the first comma.
-	firstGroup := len(s) % 3
-	if firstGroup == 0 {
-		firstGroup = 3
-	}
-	var b []byte
-	for i := 0; i < len(s); i++ {
-		if i > 0 && i == firstGroup {
-			b = append(b, ',')
-			firstGroup += 3
-		}
-		b = append(b, s[i])
-	}
-	return string(b)
 }
 
 // StatusOpts defines options for rendering a status line with icon, title,
