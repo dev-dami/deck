@@ -55,6 +55,16 @@ export function groupParts(parts: Part[]): Chunk[] {
   return chunks;
 }
 
+export type TurnEnd = "done" | "handoff" | "blocked";
+
+// Terminal state badge for a finished agent reply: "done", "handoff" or
+// "blocked". "continue" and empty stay unbadged so normal replies stay quiet.
+export function turnEndBadge(m: Pick<Message, "finished" | "turn_end">): TurnEnd | null {
+  if (!m.finished) return null;
+  const end = m.turn_end;
+  return end === "done" || end === "handoff" || end === "blocked" ? end : null;
+}
+
 export function messageText(m: Message): string {
   return m.parts
     .filter((p) => p.type === "text")

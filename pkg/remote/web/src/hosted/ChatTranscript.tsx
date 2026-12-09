@@ -1,5 +1,5 @@
 import type { Message } from "../protocol";
-import { type Chunk, groupParts } from "../transcript";
+import { type Chunk, groupParts, turnEndBadge } from "../transcript";
 import { DiffView } from "../ui/DiffView";
 import { Markdown } from "../ui/Markdown";
 
@@ -59,20 +59,30 @@ function ChunkView({ chunk }: { chunk: Chunk }) {
 export function ChatTranscript({ messages }: { messages: Message[] }) {
   return (
     <>
-      {messages.map((message) => (
-        <article key={message.id} class={`msg msg-${message.role}`}>
-          <p class="agent-name">
-            {message.role === "user" ? "You" : (message.agent ?? message.role)}
-          </p>
-          {groupParts(message.parts).map((chunk, index) => (
-            <ChunkView key={`${message.id}:${index}`} chunk={chunk} />
-          ))}
-          {message.edited === true ? <span class="msg-edited">edited</span> : null}
-          {!message.finished && message.role === "assistant" ? (
-            <span role="status">Working…</span>
-          ) : null}
-        </article>
-      ))}
+      {messages.map((message) => {
+        const turnEnd = message.role === "assistant" ? turnEndBadge(message) : null;
+        return (
+          <article key={message.id} class={`msg msg-${message.role}`}>
+            <header class="msg-head">
+              <p class="agent-name">
+                {message.role === "user" ? "You" : (message.agent ?? message.role)}
+              </p>
+              {turnEnd !== null ? (
+                <span class={`msg-turn-end state-${turnEnd}`} data-turn-end={turnEnd}>
+                  {turnEnd}
+                </span>
+              ) : null}
+            </header>
+            {groupParts(message.parts).map((chunk, index) => (
+              <ChunkView key={`${message.id}:${index}`} chunk={chunk} />
+            ))}
+            {message.edited === true ? <span class="msg-edited">edited</span> : null}
+            {!message.finished && message.role === "assistant" ? (
+              <span role="status">Working…</span>
+            ) : null}
+          </article>
+        );
+      })}
     </>
   );
 }

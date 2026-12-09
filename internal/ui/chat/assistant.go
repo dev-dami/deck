@@ -411,14 +411,17 @@ func (a *AssistantMessageItem) prefixCacheKey(cappedWidth int) uint64 {
 // own source text changed.
 func (a *AssistantMessageItem) compositionKey() uint64 {
 	var finishedFlag byte
-	var reason string
+	var reason, turnEnd string
 	if a.message.IsFinished() {
 		finishedFlag = 1
 		reason = string(a.message.FinishReason())
+		if fp := a.message.FinishPart(); fp != nil {
+			turnEnd = fp.TurnEnd
+		}
 	}
-	// Length-prefixed framing keeps the finished flag and the reason
-	// string from blending into one another.
-	return fnvFields([]byte{finishedFlag}, []byte(reason))
+	// Length-prefixed framing keeps the finished flag, the reason, and
+	// turn_end from blending into one another.
+	return fnvFields([]byte{finishedFlag}, []byte(reason), []byte(turnEnd))
 }
 
 // renderMessageContent renders the message content including thinking, main
@@ -455,6 +458,10 @@ func (a *AssistantMessageItem) renderMessageContent(width int) (string, int) {
 			banner = a.sty.Messages.AssistantCanceled.Render("Canceled")
 		case a.message.IsErrorLike():
 			banner = a.cachedError(width)
+		default:
+			if fp := a.message.FinishPart(); fp != nil {
+				banner = renderTurnEnd(a.sty, fp.TurnEnd)
+			}
 		}
 		if banner != "" {
 			// Set the banner off from the text above it, or it reads as
@@ -813,6 +820,22 @@ func (a *AssistantMessageItem) renderSpinning() string {
 		a.anim.SetLabel("Summarizing")
 	}
 	return a.anim.Render()
+}
+
+// renderTurnEnd renders a quiet terminal-state indicator for a finished
+// agent turn ("done", "handoff", "blocked"); "continue" and empty stay
+// unbadged so normal replies remain uncluttered.
+func renderTurnEnd(sty *styles.Styles, end string) string {
+	switch end {
+	case "done":
+		return sty.Messages.CardDone.Render("done")
+	case "handoff":
+		return sty.Messages.CardMeta.Render("handoff")
+	case "blocked":
+		return sty.Messages.CardBlocked.Render("blocked")
+	default:
+		return ""
+	}
 }
 
 // renderError renders an error or provider-refusal banner.

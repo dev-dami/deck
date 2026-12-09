@@ -266,7 +266,7 @@ export function subscribePrefs(l: () => void): () => void {
 }
 
 export function usePrefs(): Prefs {
-  return useSyncExternalStore(subscribePrefs, getPrefs);
+  return useSyncExternalStore(subscribePrefs, getPrefs, getPrefs);
 }
 
 export function formatClock(t: string, clock: ClockPref): string {

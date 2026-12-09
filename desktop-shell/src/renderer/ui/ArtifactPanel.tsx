@@ -9,6 +9,7 @@ import { cn } from "../lib/cn";
 import { useRoomLive } from "../live";
 import { Copy, Package, RotateCcw } from "./icons";
 import { Button } from "./kit/button";
+import { CARD } from "./kit/card";
 import { EmptyState } from "./kit/empty";
 import { Markdown } from "./Markdown";
 import { covered } from "./PreviewPanel";
@@ -344,7 +345,7 @@ export function ArtifactPanel({
       ) : (
         <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3 text-xs" data-artifact-errors="">
           {found.map((d, i) => (
-            <li key={i} className="rounded-lg border px-3 py-2">
+            <li key={i} className={cn(CARD, "px-3 py-2")}>
               {d.file !== "" && <p className="font-mono text-muted-foreground">{`${d.file}:${d.line}:${d.column}`}</p>}
               <p className="whitespace-pre-wrap text-destructive-foreground">{d.message}</p>
             </li>

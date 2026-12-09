@@ -1,7 +1,7 @@
 import type { AgentLine, ChangedFile, Message, Mode, Theme } from "@web/protocol";
 import { agentName, atName } from "../agentName";
 import { kindMark } from "@web/theme";
-import { type Chunk, groupParts, isNearBottom } from "@web/transcript";
+import { type Chunk, groupParts, isNearBottom, type TurnEnd, turnEndBadge } from "@web/transcript";
 import { toMillis } from "@web/time";
 import {
   ArrowDown,
@@ -707,6 +707,21 @@ function Pieces({ ps, running, mark, text }: { ps: Piece[]; running: boolean; ma
   );
 }
 
+const TURN_END: Record<TurnEnd, { label: string; tone: string }> = {
+  done: { label: "done", tone: "text-success-foreground" },
+  handoff: { label: "handoff", tone: "text-muted-foreground" },
+  blocked: { label: "blocked", tone: "text-warning-foreground" },
+};
+
+function turnEndOf(t: Turn): TurnEnd | null {
+  if (!t.finished) return null;
+  for (let i = t.msgs.length - 1; i >= 0; i--) {
+    const end = t.msgs[i]!.turn_end;
+    if (end !== undefined && end !== "") return turnEndBadge({ finished: true, turn_end: end });
+  }
+  return null;
+}
+
 // A turn as one message, for its copy and its verbs: the first message's
 // id, every message's parts.
 const asMessage = (t: Turn): Message =>
@@ -777,6 +792,7 @@ function AgentTurn({
   );
   const ms = toMillis(m.updated_at) - toMillis(m.created_at);
   const took = ms >= 1000 ? `Worked for ${formatDuration(ms)}` : "Worked";
+  const turnEnd = turnEndOf(t);
   return (
     <article
       className="msg msg-agent group flex min-w-0 flex-col gap-2"
@@ -795,6 +811,11 @@ function AgentTurn({
           <span className="msg-who truncate font-semibold text-(--hue) text-[13px]">{agentName(agent)}</span>
           <AgentRole role={agentRole(agent, roster)} className="text-xs" />
         </span>
+        {turnEnd !== null && (
+          <span className={cn("msg-turn-end shrink-0 font-medium text-2xs", TURN_END[turnEnd].tone)} data-turn-end={turnEnd}>
+            {TURN_END[turnEnd].label}
+          </span>
+        )}
         <time className="text-2xs text-faint tabular-nums opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
           {formatClock(m.created_at, prefs.clock)}
         </time>

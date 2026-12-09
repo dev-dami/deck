@@ -264,7 +264,6 @@ export function panelAvailable(c: DeckClient, bridge: DeckBridge, ports: number,
       (p !== "browser" || (serves(c, "BrowserState") && bridge.browserView !== undefined));
 }
 
-
 function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
   const [wide, setWide] = useState(false);
   const ref = useCallback((el: HTMLDivElement | null) => {
