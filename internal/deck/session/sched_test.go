@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/store"
 )
@@ -216,7 +214,7 @@ func TestSchedulerIsOffUnlessOrchestrating(t *testing.T) {
 	if tk := taskOf(t, r, tid, "t1"); tk.Status != store.TaskReady {
 		t.Fatalf("a task on a passive board just becomes ready: %+v", tk)
 	}
-	if n := r.c.count(func(m tea.Msg) bool { tm, ok := m.(TaskChangedMsg); return ok && tm.Task.Status == store.TaskRunning }); n != 0 {
+	if n := r.c.count(func(m any) bool { tm, ok := m.(TaskChangedMsg); return ok && tm.Task.Status == store.TaskRunning }); n != 0 {
 		t.Fatalf("something ran: %d", n)
 	}
 }

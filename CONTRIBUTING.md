@@ -28,14 +28,15 @@ Run `gofmt -w` on any file it lists. Please run all four before you open a pull 
 ## Run it
 
 ```sh
-go run .
+go run . --help
+go run . doctor
 ```
 
-Run it in a project folder. It drives the `claude`, `codex` and `opencode` CLIs you have installed; `go run . doctor` shows which ones it finds. `DECK_REDUCED_MOTION=1` turns the animations off.
+Run it in a project folder. The `deck` binary is the headless engine serving the Desktop app (`deck serve --rpc`), teammates and phone remote (`deck serve`, `deck remote`, `deck mobile`), and CLI subcommands (`doctor`, `dirs`, `projects`, `logs`, `session`, `peer`). It drives the `claude`, `codex` and `opencode` CLIs you have installed; `go run . doctor` shows which ones it finds.
 
 ## Benchmarks and profiles
 
-The streaming path has benchmarks: `go test ./internal/deck/store/ -bench AppendEntry` (one store, several threads appending), `./internal/message/ -bench TokenToDB` (a delta through `Update` to SQLite), `./internal/ui/chat/ -bench StreamingOpenFence` (a long code block still open) and `./internal/ui/model/ -bench SessionLoad` (opening a 1000-message session) and `./internal/deck/session/ -bench 'ResumeLongLog|ForkLongLog'` (resuming and forking a thread with a 20 MB log). Add `-benchmem`, and `-cpuprofile cpu.out` to see where the time goes.
+The streaming path has benchmarks: `go test ./internal/deck/store/ -bench AppendEntry` (one store, several threads appending), `./internal/message/ -bench TokenToDB` (a delta through `Update` to SQLite), and `./internal/deck/session/ -bench 'ResumeLongLog|ForkLongLog'` (resuming and forking a thread with a 20 MB log). Add `-benchmem`, and `-cpuprofile cpu.out` to see where the time goes.
 
 To profile Deck itself, set `DECK_PPROF` to a folder:
 
@@ -75,7 +76,7 @@ Deck should feel calm and dense, like a good editor, not a dashboard.
 - **No boxes.** Do not draw borders or cards around content. Use spacing, indentation and a single accent to group things.
 - **One accent colour.** Everything else is neutral or a muted tint.
 - **Motion is optional.** Every animation must respect `DECK_REDUCED_MOTION`. Animations must stop drawing frames once they reach rest.
-- **Colours come from `internal/ui/tone` and the themes in `internal/ui/styles`.** Do not write colour literals elsewhere. Add a token if you need one, and make sure it works in both the dark and the light theme.
+- **Colours come from `internal/theme`.** Do not write colour literals elsewhere. Add a token if you need one, and make sure it works in both the dark and the light theme.
 
 ## Playing by the rules
 

@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/config"
@@ -306,7 +304,7 @@ func TestSwitchingToYoloAnswersPendingApprovals(t *testing.T) {
 		}
 	}
 	waitFor(t, "gone and auto-approved for both", func() bool {
-		return len(c.autoApproved()) == 2 && c.count(func(m tea.Msg) bool { _, ok := m.(ApprovalGoneMsg); return ok }) == 2
+		return len(c.autoApproved()) == 2 && c.count(func(m any) bool { _, ok := m.(ApprovalGoneMsg); return ok }) == 2
 	})
 	// Each ApprovalGoneMsg is followed by its AutoApprovedMsg, after the mode change.
 	var order []string
@@ -492,7 +490,7 @@ func TestDefaultModeFromConfigAndYoloGuard(t *testing.T) {
 				t.Errorf("ThreadInfo.Mode = %q", ti.Mode)
 			}
 			yoloNotices := func() int {
-				return col.count(func(msg tea.Msg) bool {
+				return col.count(func(msg any) bool {
 					n, ok := msg.(NoticeMsg)
 					return ok && n.Text == "default_mode yolo ignored at startup; press shift+tab to switch"
 				})
@@ -557,7 +555,7 @@ func TestResumeRestoresModeButNeverYolo(t *testing.T) {
 				t.Errorf("resumed spec mode = %q", sp.Mode)
 			}
 			notices := func() int {
-				return r2.c.count(func(msg tea.Msg) bool {
+				return r2.c.count(func(msg any) bool {
 					n, ok := msg.(NoticeMsg)
 					return ok && n.ThreadID == tid && strings.Contains(n.Text, "yolo")
 				})
@@ -613,7 +611,7 @@ func TestSetModelWithModelSetter(t *testing.T) {
 		t.Errorf("AgentInfo.Model = %q", ai.Model)
 	}
 	waitFor(t, "ModelChangedMsg", func() bool {
-		return r.c.count(func(m tea.Msg) bool {
+		return r.c.count(func(m any) bool {
 			mc, ok := m.(ModelChangedMsg)
 			return ok && mc == ModelChangedMsg{ThreadID: tid, AgentID: id, Model: "opus", Changed: "model"}
 		}) == 1
@@ -650,7 +648,7 @@ func TestSetEffortIsKeptAndResumed(t *testing.T) {
 		t.Errorf("AgentInfo.Effort = %q", ai.Effort)
 	}
 	waitFor(t, "ModelChangedMsg", func() bool {
-		return r.c.count(func(m tea.Msg) bool {
+		return r.c.count(func(m any) bool {
 			mc, ok := m.(ModelChangedMsg)
 			return ok && mc.AgentID == id && mc.Effort == "high"
 		}) == 1
@@ -682,7 +680,7 @@ func TestSetModelWithoutModelSetter(t *testing.T) {
 	if ai, _ := r.m.Agent(id); ai.Model != "sonnet" {
 		t.Errorf("model changed to %q despite the error", ai.Model)
 	}
-	if n := r.c.count(func(m tea.Msg) bool { _, ok := m.(ModelChangedMsg); return ok }); n != 0 {
+	if n := r.c.count(func(m any) bool { _, ok := m.(ModelChangedMsg); return ok }); n != 0 {
 		t.Errorf("%d ModelChangedMsg emitted on failure", n)
 	}
 }

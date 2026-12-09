@@ -4,8 +4,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 )
 
@@ -82,6 +80,6 @@ func TestInterruptDeclinesAQuestion(t *testing.T) {
 		t.Fatalf("interrupt answered the question: %+v", d)
 	}
 	waitFor(t, "gone", func() bool {
-		return c.count(func(m tea.Msg) bool { g, ok := m.(ApprovalGoneMsg); return ok && g.ID == "q1" }) == 1
+		return c.count(func(m any) bool { g, ok := m.(ApprovalGoneMsg); return ok && g.ID == "q1" }) == 1
 	})
 }

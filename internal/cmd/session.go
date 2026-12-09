@@ -14,8 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 	"github.com/dev-dami/deck/internal/config"
@@ -23,9 +21,6 @@ import (
 	"github.com/dev-dami/deck/internal/message"
 	"github.com/dev-dami/deck/internal/session"
 	tools "github.com/dev-dami/deck/internal/toolspec"
-	"github.com/dev-dami/deck/internal/ui/chat"
-	"github.com/dev-dami/deck/internal/ui/common"
-	"github.com/dev-dami/deck/internal/ui/tone"
 	"github.com/spf13/cobra"
 )
 
@@ -167,9 +162,6 @@ func runSessionList(cmd *cobra.Command, _ []string) error {
 	w, cleanup, usingPager := sessionWriter(ctx, len(list))
 	defer cleanup()
 
-	hashStyle := lipgloss.NewStyle().Foreground(tone.Dark.Link)
-	dateStyle := lipgloss.NewStyle().Foreground(tone.Dark.Muted)
-
 	width := sessionOutputWidth
 	if tw, _, err := term.GetSize(os.Stdout.Fd()); err == nil && tw > 0 {
 		width = tw
@@ -183,7 +175,7 @@ func runSessionList(cmd *cobra.Command, _ []string) error {
 		date := time.Unix(s.CreatedAt, 0).Format(time.RFC3339)
 		title := strings.ReplaceAll(s.Title, "\n", " ")
 		title = ansi.Truncate(title, titleWidth, "…")
-		_, writeErr = fmt.Fprintln(w, hashStyle.Render(hash), dateStyle.Render(date), title)
+		_, writeErr = fmt.Fprintln(w, hash, date, title)
 		if writeErr != nil {
 			break
 		}
@@ -277,7 +269,7 @@ func runSessionShow(cmd *cobra.Command, args []string) error {
 	if sessionShowJSON {
 		return outputSessionJSON(cmd.OutOrStdout(), sess, msgPtrs)
 	}
-	return outputSessionHuman(ctx, svc.cfg, sess, msgPtrs)
+	return outputSessionHuman(ctx, sess, msgPtrs)
 }
 
 func runSessionDelete(cmd *cobra.Command, args []string) error {
@@ -375,13 +367,10 @@ func runSessionLast(cmd *cobra.Command, _ []string) error {
 	if sessionLastJSON {
 		return outputSessionJSON(cmd.OutOrStdout(), sess, msgPtrs)
 	}
-	return outputSessionHuman(ctx, svc.cfg, sess, msgPtrs)
+	return outputSessionHuman(ctx, sess, msgPtrs)
 }
 
-const (
-	sessionOutputWidth     = 80
-	sessionMaxContentWidth = 120
-)
+const sessionOutputWidth = 80
 
 func messagePtrs(msgs []message.Message) []*message.Message {
 	ptrs := make([]*message.Message, len(msgs))
@@ -425,31 +414,34 @@ func outputSessionJSON(w io.Writer, sess session.Session, msgs []*message.Messag
 	return enc.Encode(output)
 }
 
-func outputSessionHuman(ctx context.Context, cfg *config.ConfigStore, sess session.Session, msgs []*message.Message) error {
-	styles := common.ThemeStylesFromConfig(cfg.Config())
-	toolResults := chat.BuildToolResultMap(msgs)
-
-	width := sessionOutputWidth
-	if w, _, err := term.GetSize(os.Stdout.Fd()); err == nil && w > 0 {
-		width = w
+func buildToolResultMap(messages []*message.Message) map[string]message.ToolResult {
+	resultMap := make(map[string]message.ToolResult)
+	for _, msg := range messages {
+		if msg.Role == message.Tool {
+			for _, result := range msg.ToolResults() {
+				if result.ToolCallID != "" {
+					resultMap[result.ToolCallID] = result
+				}
+			}
+		}
 	}
-	contentWidth := min(width, sessionMaxContentWidth)
+	return resultMap
+}
 
-	keyStyle := lipgloss.NewStyle().Foreground(tone.Dark.Muted)
-	valStyle := lipgloss.NewStyle().Foreground(tone.Dark.Link)
+func outputSessionHuman(ctx context.Context, sess session.Session, msgs []*message.Message) error {
+	toolResults := buildToolResultMap(msgs)
 
 	hash := session.HashID(sess.ID)[:12]
 	created := time.Unix(sess.CreatedAt, 0).Format("Mon Jan 2 15:04:05 2006 -0700")
 
 	skills := extractSkillsFromMessages(msgs)
 
-	// Render to buffer to determine actual height
 	var buf strings.Builder
 
-	fmt.Fprintln(&buf, keyStyle.Render("ID:    ")+valStyle.Render(hash))
-	fmt.Fprintln(&buf, keyStyle.Render("UUID:  ")+valStyle.Render(sess.ID))
-	fmt.Fprintln(&buf, keyStyle.Render("Title: ")+valStyle.Render(sess.Title))
-	fmt.Fprintln(&buf, keyStyle.Render("Date:  ")+valStyle.Render(created))
+	fmt.Fprintln(&buf, "ID:    "+hash)
+	fmt.Fprintln(&buf, "UUID:  "+sess.ID)
+	fmt.Fprintln(&buf, "Title: "+sess.Title)
+	fmt.Fprintln(&buf, "Date:  "+created)
 	if len(skills) > 0 {
 		skillNames := make([]string, len(skills))
 		for i, s := range skills {
@@ -461,19 +453,87 @@ func outputSessionHuman(ctx context.Context, cfg *config.ConfigStore, sess sessi
 			}
 			skillNames[i] = fmt.Sprintf("%s (%s)", s.Name, timestamp)
 		}
-		fmt.Fprintln(&buf, keyStyle.Render("Skills: ")+valStyle.Render(strings.Join(skillNames, ", ")))
+		fmt.Fprintln(&buf, "Skills: "+strings.Join(skillNames, ", "))
 	}
 	fmt.Fprintln(&buf)
 
 	first := true
+	writeBlock := func(block string) {
+		block = strings.TrimSpace(block)
+		if block == "" {
+			return
+		}
+		if !first {
+			fmt.Fprintln(&buf)
+		}
+		first = false
+		fmt.Fprintln(&buf, block)
+	}
+
 	for _, msg := range msgs {
-		items := chat.ExtractMessageItems(&styles, msg, toolResults, "")
-		for _, item := range items {
-			if !first {
-				fmt.Fprintln(&buf)
+		switch msg.Role {
+		case message.User:
+			if msg.Content().Hidden {
+				continue
 			}
-			first = false
-			fmt.Fprintln(&buf, item.Render(contentWidth))
+			var shells []message.ShellCommand
+			for _, part := range msg.Parts {
+				if sc, ok := part.(message.ShellCommand); ok {
+					shells = append(shells, sc)
+				}
+			}
+			if len(shells) > 0 {
+				for _, sc := range shells {
+					var sb strings.Builder
+					fmt.Fprintf(&sb, "$ %s (exit %d)", sc.Command, sc.ExitCode)
+					if strings.TrimSpace(sc.Output) != "" {
+						fmt.Fprintf(&sb, "\n%s", strings.TrimSpace(sc.Output))
+					}
+					writeBlock(sb.String())
+				}
+				continue
+			}
+			if text := strings.TrimSpace(msg.Content().Text); text != "" {
+				writeBlock("User:\n" + text)
+			}
+		case message.Assistant:
+			header := "Assistant"
+			if msg.Model != "" {
+				header = fmt.Sprintf("Assistant (%s)", msg.Model)
+			}
+			var sb strings.Builder
+			if thinking := strings.TrimSpace(msg.ReasoningContent().Thinking); thinking != "" {
+				fmt.Fprintf(&sb, "[thinking]\n%s\n", thinking)
+			}
+			if text := strings.TrimSpace(msg.Content().Text); text != "" {
+				if sb.Len() > 0 {
+					sb.WriteByte('\n')
+				}
+				sb.WriteString(text)
+			}
+			if sb.Len() > 0 {
+				writeBlock(header + ":\n" + sb.String())
+			}
+			for _, tc := range msg.ToolCalls() {
+				var tb strings.Builder
+				fmt.Fprintf(&tb, "[tool: %s]", tc.Name)
+				if strings.TrimSpace(tc.Input) != "" {
+					fmt.Fprintf(&tb, " %s", strings.TrimSpace(tc.Input))
+				}
+				if tr, ok := toolResults[tc.ID]; ok {
+					status := "ok"
+					if tr.IsError {
+						status = "error"
+					}
+					content := strings.TrimSpace(tr.Content)
+					if content != "" {
+						fmt.Fprintf(&tb, "\n(%s) %s", status, content)
+					} else {
+						fmt.Fprintf(&tb, "\n(%s)", status)
+					}
+				}
+				writeBlock(tb.String())
+			}
 		}
 	}
 	fmt.Fprintln(&buf)
@@ -505,22 +565,18 @@ func isBrokenPipe(err error) bool {
 }
 
 // sessionWriter returns a writer, cleanup function, and a bool indicating if a pager is used.
-// When the content fits within the terminal (or stdout is not a TTY), it returns
-// a colorprofile.Writer wrapping stdout. When content exceeds terminal height,
-// it starts a pager process (respecting $PAGER, defaulting to "less -R").
+// When the content fits within the terminal (or stdout is not a TTY), it returns stdout.
+// When content exceeds terminal height, it starts a pager process (respecting $PAGER,
+// defaulting to "less -R").
 func sessionWriter(ctx context.Context, contentHeight int) (io.Writer, func(), bool) {
-	// Use NewWriter which automatically detects TTY and strips ANSI when redirected
 	if runtime.GOOS == "windows" || !term.IsTerminal(os.Stdout.Fd()) {
-		return colorprofile.NewWriter(os.Stdout, os.Environ()), func() {}, false
+		return os.Stdout, func() {}, false
 	}
 
 	_, termHeight, err := term.GetSize(os.Stdout.Fd())
 	if err != nil || contentHeight <= termHeight {
-		return colorprofile.NewWriter(os.Stdout, os.Environ()), func() {}, false
+		return os.Stdout, func() {}, false
 	}
-
-	// Detect color profile from stderr since stdout is piped to the pager.
-	profile := colorprofile.Detect(os.Stderr, os.Environ())
 
 	pager := os.Getenv("PAGER")
 	if pager == "" {
@@ -534,17 +590,14 @@ func sessionWriter(ctx context.Context, contentHeight int) (io.Writer, func(), b
 
 	pipe, err := cmd.StdinPipe()
 	if err != nil {
-		return colorprofile.NewWriter(os.Stdout, os.Environ()), func() {}, false
+		return os.Stdout, func() {}, false
 	}
 
 	if err := cmd.Start(); err != nil {
-		return colorprofile.NewWriter(os.Stdout, os.Environ()), func() {}, false
+		return os.Stdout, func() {}, false
 	}
 
-	return &colorprofile.Writer{
-		Forward: pipe,
-		Profile: profile,
-	}, func() {
+	return pipe, func() {
 		pipe.Close()
 		_ = cmd.Wait()
 	}, true

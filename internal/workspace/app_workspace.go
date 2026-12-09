@@ -6,8 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/dev-dami/deck/internal/app"
 	"github.com/dev-dami/deck/internal/config"
 	"github.com/dev-dami/deck/internal/gitutil"
@@ -301,10 +299,6 @@ func (w *AppWorkspace) ReadSkill(_ context.Context, skillID string) ([]byte, ski
 // -- MCP operations --
 
 // -- Lifecycle --
-
-func (w *AppWorkspace) Subscribe(program *tea.Program) {
-	w.app.Subscribe(program)
-}
 
 func (w *AppWorkspace) Shutdown() {
 	w.app.Shutdown()

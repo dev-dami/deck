@@ -18,8 +18,7 @@ import (
 	"github.com/dev-dami/deck/internal/message"
 	"github.com/dev-dami/deck/internal/pubsub"
 	"github.com/dev-dami/deck/internal/session"
-	"github.com/dev-dami/deck/internal/ui/styles"
-	"github.com/dev-dami/deck/internal/ui/tone"
+	"github.com/dev-dami/deck/internal/theme"
 	"github.com/dev-dami/deck/internal/usage"
 	"github.com/dev-dami/deck/pkg/rpc/deckv1"
 )
@@ -73,10 +72,10 @@ type DeckChange struct {
 	Answered bool
 }
 
-// Theme is the TUI's resolved palette and each agent kind's tone, for a
-// client that draws with CSS instead of lipgloss.
+// Theme is the resolved palette and each agent kind's tone, for a
+// client that draws with CSS or native UI.
 type Theme struct {
-	// Palette maps styles palette tokens (its JSON names) to "#rrggbb".
+	// Palette maps theme palette tokens (its JSON names) to "#rrggbb".
 	Palette map[string]string
 	Kinds   map[string]KindTone
 }
@@ -441,7 +440,7 @@ func (w *DeckWorkspace) EditMessage(ctx context.Context, sessionID, messageID, t
 }
 
 // Theme implements [RemoteControl]: the configured theme's resolved
-// palette and each agent kind's tone as the TUI draws it now.
+// palette and each agent kind's tone.
 func (w *DeckWorkspace) Theme() Theme {
 	name := ""
 	if cfg := w.Config(); cfg != nil && cfg.Options != nil && cfg.Options.TUI != nil {
@@ -453,11 +452,11 @@ func (w *DeckWorkspace) Theme() Theme {
 // themeFor resolves a theme by name, falling back to Deck's own.
 func themeFor(name string) Theme {
 	if name == "" {
-		name = styles.DefaultThemeName()
+		name = theme.DefaultThemeName()
 	}
-	tf, err := styles.ExportResolvedPalette(name)
+	tf, err := theme.ExportResolvedPalette(name)
 	if err != nil {
-		tf, err = styles.ExportResolvedPalette("deck")
+		tf, err = theme.ExportResolvedPalette("deck")
 	}
 	t := Theme{Palette: map[string]string{}, Kinds: map[string]KindTone{}}
 	if err == nil {
@@ -468,12 +467,12 @@ func themeFor(name string) Theme {
 	// A theme file names a colour of Deck's palette by its name ("canvas",
 	// "signal"); a client wants the "#rrggbb" it stands for.
 	for token, v := range t.Palette {
-		if hex, ok := tone.ByName(v); ok {
+		if hex, ok := theme.ByName(v); ok {
 			t.Palette[token] = hex
 		}
 	}
 	for _, kind := range deckconfig.Kinds {
-		t.Kinds[kind] = KindTone{Tint: tone.Hex(tone.Tint(kind)), Mark: tone.Mark(kind)}
+		t.Kinds[kind] = KindTone{Tint: theme.Hex(theme.Tint(kind)), Mark: theme.Mark(kind)}
 	}
 	return t
 }

@@ -8,12 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-	xstrings "github.com/charmbracelet/x/exp/strings"
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
@@ -24,14 +19,7 @@ import (
 	"github.com/dev-dami/deck/internal/deck/engine"
 	decklog "github.com/dev-dami/deck/internal/log"
 	"github.com/dev-dami/deck/internal/projects"
-	"github.com/dev-dami/deck/internal/session"
 	"github.com/dev-dami/deck/internal/skills"
-	"github.com/dev-dami/deck/internal/ui/common"
-	"github.com/dev-dami/deck/internal/ui/decklogo"
-	"github.com/dev-dami/deck/internal/ui/exitbanner"
-	"github.com/dev-dami/deck/internal/ui/logo"
-	ui "github.com/dev-dami/deck/internal/ui/model"
-	"github.com/dev-dami/deck/internal/ui/styles"
 	"github.com/dev-dami/deck/internal/version"
 	"github.com/dev-dami/deck/internal/workspace"
 )
@@ -58,94 +46,28 @@ func init() {
 
 var rootCmd = &cobra.Command{
 	Use:     "deck",
-	Short:   logo.Tagline,
-	Long:    "Deck runs your own claude, codex, opencode and agy CLIs side by side in one shared chat.",
+	Short:   "one deck for all your agents",
+	Long:    "Deck runs your own claude, codex, opencode and agy CLIs side by side in one shared chat.\n\nThis binary is the headless Deck engine used by the Desktop app ('deck serve --rpc'), phone/web remote ('deck serve', 'deck remote', 'deck mobile'), and CLI subcommands.",
 	Version: version.Version,
 	Example: `
-# Open the deck
-deck
+# Serve this project to the Deck desktop app (gRPC)
+deck serve --rpc
 
-# Open it in another folder
-deck --cwd /path/to/project
+# Run Deck headless for teammates and/or phone remote
+deck serve --remote --lan
 
-# Approve everything the agents ask (use with care)
-deck --yolo
-
-# Continue a previous session, or the most recent one
-deck --session {session-id}
-deck --continue
+# Serve Deck to your phone on the local network
+deck remote --lan
 
 # Check which agent CLIs Deck can drive
 deck doctor
+
+# List and inspect sessions
+deck session list
   `,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		sessionID, _ := cmd.Flags().GetString("session")
-		continueLast, _ := cmd.Flags().GetBool("continue")
-
-		ws, cleanup, err := setupWorkspaceWithProgressBar(cmd)
-		if err != nil {
-			return err
-		}
-		defer cleanup()
-
-		stopRemote, err := startRemoteIfAsked(cmd, ws)
-		if err != nil {
-			return err
-		}
-		defer stopRemote()
-		defer startMobileProvider(cmd, ws)()
-
-		if sessionID != "" {
-			sess, err := resolveWorkspaceSessionID(cmd.Context(), ws, sessionID)
-			if err != nil {
-				return err
-			}
-			sessionID = sess.ID
-		}
-
-		// With no theme chosen Deck follows the terminal, as the desktop
-		// app follows the system: its light look on a light background.
-		// The terminal is asked once, before Bubble Tea takes it over.
-		if common.ThemeNameFromConfig(ws.Config()) == "" {
-			styles.SetTerminalLight(!lipgloss.HasDarkBackground(os.Stdin, os.Stdout))
-		}
-		com := common.DefaultCommon(ws)
-		model := ui.New(com, sessionID, continueLast)
-
-		inputFilter := ui.NewFilter()
-		var env uv.Environ = os.Environ()
-		program := tea.NewProgram(
-			model,
-			tea.WithEnvironment(env),
-			tea.WithContext(cmd.Context()),
-			tea.WithFilter(inputFilter.Filter),
-		)
-		go ws.Subscribe(program)
-		setMobileNotifier(program)
-
-		if _, err := program.Run(); err != nil {
-			slog.Error("TUI run error", "error", err)
-			return fmt.Errorf("deck stopped: %w", err)
-		}
-		var banner config.ExitBanner
-		if cfg := com.Config(); cfg != nil {
-			banner = cfg.Options.TUI.ExitBanner
-		}
-		printSessionResume(model, banner, com.Styles)
-		return nil
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		return cmd.Help()
 	},
-}
-
-// printSessionResume prints the exit banner after the TUI exits, including the
-// session title and the hint to resume it with `deck -s <id>`. The banner
-// style decides how much of that is shown; see config.ExitBanner.
-func printSessionResume(model *ui.UI, banner config.ExitBanner, t *styles.Styles) {
-	tw, _, _ := term.GetSize(os.Stdout.Fd())
-	body := exitbanner.RenderTheme(banner, model.CurrentSession(), tw, t)
-	if body == "" {
-		return
-	}
-	fmt.Fprintln(colorprofile.NewWriter(os.Stderr, os.Environ()), body)
 }
 
 var doctorCmd = &cobra.Command{
@@ -162,15 +84,6 @@ func Execute() error {
 	// config.Load logs while it resolves; the log file only exists once the
 	// data directory is known, so early logs are dropped.
 	slog.SetDefault(slog.New(slog.DiscardHandler))
-	if term.IsTerminal(os.Stdout.Fd()) {
-		w := colorprofile.NewWriter(os.Stdout, os.Environ())
-		var b strings.Builder
-		w.Forward = &b
-		_, _ = w.WriteString(decklogo.Static(40, 4, true))
-		rootCmd.SetVersionTemplate(b.String() + `
-{{printf "deck %s" .Version}}
-`)
-	}
 	return rootCmd.ExecuteContext(context.Background())
 }
 
@@ -180,10 +93,13 @@ func supportsProgressBar() bool {
 	if !term.IsTerminal(os.Stderr.Fd()) {
 		return false
 	}
-	termProg := os.Getenv("TERM_PROGRAM")
+	termProg := strings.ToLower(os.Getenv("TERM_PROGRAM"))
 	_, isWindowsTerminal := os.LookupEnv("WT_SESSION")
 
-	return isWindowsTerminal || xstrings.ContainsAnyOf(strings.ToLower(termProg), "ghostty", "iterm2", "rio")
+	return isWindowsTerminal ||
+		strings.Contains(termProg, "ghostty") ||
+		strings.Contains(termProg, "iterm2") ||
+		strings.Contains(termProg, "rio")
 }
 
 // setupWorkspaceWithProgressBar wraps setupWorkspace with an optional
@@ -339,38 +255,6 @@ func localSkillsDiscoveryConfig(store *config.ConfigStore) skills.DiscoveryConfi
 		DisabledSkills: disabled,
 		WorkingDir:     store.WorkingDir(),
 		Resolver:       resolver,
-	}
-}
-
-// resolveWorkspaceSessionID resolves a session ID that may be a full
-// UUID, full hash, or hash prefix. Works against the Workspace
-// interface so both local and client/server paths get hash prefix
-// support.
-func resolveWorkspaceSessionID(ctx context.Context, ws workspace.Workspace, id string) (session.Session, error) {
-	if sess, err := ws.GetSession(ctx, id); err == nil {
-		return sess, nil
-	}
-
-	sessions, err := ws.ListSessions(ctx)
-	if err != nil {
-		return session.Session{}, err
-	}
-
-	var matches []session.Session
-	for _, s := range sessions {
-		hash := session.HashID(s.ID)
-		if hash == id || strings.HasPrefix(hash, id) {
-			matches = append(matches, s)
-		}
-	}
-
-	switch len(matches) {
-	case 0:
-		return session.Session{}, fmt.Errorf("session not found: %s", id)
-	case 1:
-		return matches[0], nil
-	default:
-		return session.Session{}, fmt.Errorf("session ID %q is ambiguous (%d matches)", id, len(matches))
 	}
 }
 

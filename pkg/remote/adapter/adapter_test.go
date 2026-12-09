@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
 
 	decks "github.com/dev-dami/deck/internal/deck/session"
@@ -201,7 +200,7 @@ func (fakeRoster) Roster(sid string) []workspace.AgentLine {
 type rig struct {
 	core   *fakeCore
 	rc     *fakeRC
-	app    chan pubsub.Event[tea.Msg]
+	app    chan pubsub.Event[any]
 	b      *Backend
 	events <-chan remote.Event
 	cancel context.CancelFunc
@@ -209,8 +208,8 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	r := &rig{core: newCore(), rc: newRC(), app: make(chan pubsub.Event[tea.Msg], 16)}
-	events := func(context.Context) <-chan pubsub.Event[tea.Msg] { return r.app }
+	r := &rig{core: newCore(), rc: newRC(), app: make(chan pubsub.Event[any], 16)}
+	events := func(context.Context) <-chan pubsub.Event[any] { return r.app }
 	r.b = NewWith(r.core, r.rc, nil, fakeRoster{}, events, "v", "proj")
 	r.b.themePoll = 20 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
@@ -232,8 +231,8 @@ func (r *rig) next(t *testing.T) remote.Event {
 	}
 }
 
-func (r *rig) app_(msg tea.Msg) {
-	r.app <- pubsub.Event[tea.Msg]{Type: pubsub.UpdatedEvent, Payload: msg}
+func (r *rig) app_(msg any) {
+	r.app <- pubsub.Event[any]{Type: pubsub.UpdatedEvent, Payload: msg}
 }
 
 func TestR10_ForeignIdsAreNotFound(t *testing.T) {
@@ -583,7 +582,7 @@ func TestCreateSessionInStartsTheSessionInTheMode(t *testing.T) {
 	require.Equal(t, "yolo", r.rc.modes["new"])
 
 	rc := newRC()
-	events := func(context.Context) <-chan pubsub.Event[tea.Msg] { return make(chan pubsub.Event[tea.Msg]) }
+	events := func(context.Context) <-chan pubsub.Event[any] { return make(chan pubsub.Event[any]) }
 	b := NewWith(startingCore{newCore(), rc}, rc, nil, fakeRoster{}, events, "v", "proj")
 	s, err = b.CreateSessionIn(context.Background(), "Desk", "yolo")
 	require.NoError(t, err)

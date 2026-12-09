@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 )
 
@@ -131,7 +129,7 @@ func TestSubThreadsFollowTheLevel(t *testing.T) {
 	if len(res) != 3 || !strings.HasPrefix(res[0], "opened sub-thread") || !strings.HasPrefix(res[1], "opened sub-thread") || !strings.Contains(res[2], "the most this thread's level allows") {
 		t.Fatalf("results = %q", res)
 	}
-	if n := r.c.count(func(m tea.Msg) bool { _, ok := m.(SubThreadMsg); return ok }); n != 2 {
+	if n := r.c.count(func(m any) bool { _, ok := m.(SubThreadMsg); return ok }); n != 2 {
 		t.Fatalf("%d sub-threads opened, want 2", n)
 	}
 }

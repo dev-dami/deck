@@ -173,7 +173,7 @@ func (e *Error) Error() string { return e.Code + ": " + e.Msg }
 // Theme is the TUI's resolved palette and the tint and mark of each agent
 // kind; the phone takes every colour from it.
 type Theme struct {
-	// Palette maps internal/ui/styles palette tokens to "#rrggbb".
+	// Palette maps internal/theme palette tokens to "#rrggbb".
 	Palette map[string]string `json:"palette"`
 	// Kinds maps an agent kind to its tone.
 	Kinds map[string]KindTone `json:"kinds"`

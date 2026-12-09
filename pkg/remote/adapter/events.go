@@ -5,8 +5,6 @@ import (
 	"reflect"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/dev-dami/deck/internal/message"
 	"github.com/dev-dami/deck/internal/permission"
 	"github.com/dev-dami/deck/internal/pubsub"
@@ -77,7 +75,7 @@ func (b *Backend) Events(ctx context.Context) <-chan remote.Event {
 // onApp turns one app event into wire events. Streaming deltas are
 // batched in dirty; the first row, a finished row and anything a person
 // wrote go out at once.
-func (b *Backend) onApp(msg tea.Msg, dirty map[string]message.Message, emit func(remote.Event)) {
+func (b *Backend) onApp(msg any, dirty map[string]message.Message, emit func(remote.Event)) {
 	switch ev := msg.(type) {
 	case pubsub.Event[message.Message]:
 		m := ev.Payload

@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/store"
@@ -342,7 +340,7 @@ func TestAskMessagesReachTheUI(t *testing.T) {
 	ch := gateCall(r, "codex", "a.go", time.Minute)
 	waitAsk(t, r, "the ask", func(a FileAsk) bool { return a.State == AskPending })
 	// The relay that tells claude is marked, so the conversation can leave it out.
-	if n := r.c.count(func(m tea.Msg) bool { rm, ok := m.(RelayMsg); return ok && rm.Via == viaAsk }); n != 1 {
+	if n := r.c.count(func(m any) bool { rm, ok := m.(RelayMsg); return ok && rm.Via == viaAsk }); n != 1 {
 		t.Fatalf("ask relays = %d", n)
 	}
 	r.m.answerAsks(r.m.get("claude"), "a.go", "ok", false)

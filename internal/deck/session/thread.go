@@ -10,8 +10,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/changes"
 	"github.com/dev-dami/deck/internal/deck/store"
@@ -617,7 +615,7 @@ func ids(as []*agentState) []string {
 func normText(s string) string { return strings.Join(strings.Fields(strings.ToLower(s)), " ") }
 
 // emitAll hands messages to the UI in order.
-func (m *Manager) emitAll(msgs ...tea.Msg) {
+func (m *Manager) emitAll(msgs ...any) {
 	for _, msg := range msgs {
 		if msg != nil {
 			m.emit(msg)

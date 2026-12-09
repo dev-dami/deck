@@ -5,10 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/term"
 	"github.com/dev-dami/deck/internal/config"
-	"github.com/dev-dami/deck/internal/ui/tone"
 	"github.com/spf13/cobra"
 )
 
@@ -58,8 +56,6 @@ func collectDirs(cmd *cobra.Command) []string {
 }
 
 func printDirs(cmd *cobra.Command, dirs []string) {
-	labelStyle := lipgloss.NewStyle().Bold(true).Foreground(tone.Dark.Link)
-
 	labels := make([]string, len(dirs))
 	longest := 0
 	for i := range dirs {
@@ -71,12 +67,12 @@ func printDirs(cmd *cobra.Command, dirs []string) {
 	}
 
 	for i, d := range dirs {
-		lipgloss.Println(labelStyle.Render(labels[i]) +
+		cmd.Println(labels[i] +
 			strings.Repeat(" ", longest-len(labels[i])) +
 			" " + d)
 	}
 
-	lipgloss.Println(lipgloss.NewStyle().Foreground(tone.Dark.Muted).Render("Configs merge from top to bottom"))
+	cmd.Println("Configs merge from top to bottom")
 }
 
 func dirLabel(i int) string {

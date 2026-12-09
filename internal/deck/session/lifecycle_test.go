@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/store"
@@ -54,7 +52,7 @@ func TestRenamePinResolveAreStoredAndSurviveArchiveAndResume(t *testing.T) {
 		t.Fatalf("info = %+v", info)
 	}
 	waitFor(t, "a ThreadChangedMsg per change", func() bool {
-		return r.c.count(func(m tea.Msg) bool { _, ok := m.(ThreadChangedMsg); return ok }) >= 3
+		return r.c.count(func(m any) bool { _, ok := m.(ThreadChangedMsg); return ok }) >= 3
 	})
 
 	if err := r.m.Archive(tid); err != nil {
@@ -100,7 +98,7 @@ func TestUnarchiveBringsAThreadBackWithoutStartingIt(t *testing.T) {
 		t.Fatalf("twice: %v", err)
 	}
 	waitFor(t, "a ThreadChangedMsg that keeps the thread", func() bool {
-		return r.c.count(func(m tea.Msg) bool { c, ok := m.(ThreadChangedMsg); return ok && c.ThreadID == tid && !c.Gone }) >= 1
+		return r.c.count(func(m any) bool { c, ok := m.(ThreadChangedMsg); return ok && c.ThreadID == tid && !c.Gone }) >= 1
 	})
 }
 

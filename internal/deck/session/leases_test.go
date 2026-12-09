@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/sub"
@@ -71,7 +69,7 @@ func TestLeaseOps(t *testing.T) {
 	// Each lease taken and ended is announced; one that ran out at the sweep.
 	r.m.sweepLeases(th)
 	leases := func(f func(LeasesChangedMsg) bool) int {
-		return r.c.count(func(m tea.Msg) bool { l, ok := m.(LeasesChangedMsg); return ok && f(l) })
+		return r.c.count(func(m any) bool { l, ok := m.(LeasesChangedMsg); return ok && f(l) })
 	}
 	waitFor(t, "the ended leases", func() bool {
 		return leases(func(l LeasesChangedMsg) bool { return l.Released }) == 2
@@ -149,7 +147,7 @@ func TestOverlappingEditsAreReported(t *testing.T) {
 	waitFor(t, "codex", func() bool { return r.c.turnDones("codex") == 1 })
 
 	notes := func(sub string) int {
-		return r.c.count(func(m tea.Msg) bool {
+		return r.c.count(func(m any) bool {
 			n, ok := m.(NoticeMsg)
 			return ok && n.Via == viaOverlap && strings.Contains(n.Text, sub)
 		})

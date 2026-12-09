@@ -12,14 +12,11 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
 
-	"github.com/dev-dami/deck/internal/ui/util"
 	"github.com/dev-dami/deck/internal/version"
 	"github.com/dev-dami/deck/internal/workspace"
 	"github.com/dev-dami/deck/pkg/remote"
@@ -721,30 +718,17 @@ func busy(ctx context.Context, be remote.Backend) bool {
 	return false
 }
 
-// mobileNotify shows a message in the running terminal UI; it is set once the
-// program exists and is nil before that.
-var mobileNotify atomic.Pointer[func(string)]
-
-// setMobileNotifier lets the daemon put short messages in the UI's toasts.
-func setMobileNotifier(p *tea.Program) {
-	f := func(text string) { p.Send(util.NewWarnMsg(text)) }
-	mobileNotify.Store(&f)
-}
-
-// uiBackend is the terminal UI's backend: it also has a screen, which tells the
-// daemon it may show notices here and wait for a person to cancel queued work.
+// uiBackend is the desktop/RPC provider backend: it signals a UI is attached
+// and logs short notices from the mobile daemon.
 type uiBackend struct{ remote.Backend }
 
 // Notice implements ipc.Noticer.
 func (uiBackend) Notice(text string) {
-	if f := mobileNotify.Load(); f != nil {
-		(*f)(text)
-	}
+	slog.Info("mobile notice", "text", text)
 }
 
-// startMobileProvider offers this terminal UI's project to the background
-// process, if the folder is shared with the phone. The terminal keeps working
-// exactly as before when it is not.
+// startMobileProvider offers this project to the mobile background process if
+// the folder is shared with the phone.
 func startMobileProvider(cmd *cobra.Command, ws workspace.Workspace) (stop func()) {
 	noop := func() {}
 	dir, err := mobileDir()

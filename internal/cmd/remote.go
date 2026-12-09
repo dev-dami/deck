@@ -184,26 +184,6 @@ func startRemote(cmd *cobra.Command, ro server.RunOptions, ws workspace.Workspac
 	return r, nil
 }
 
-// startRemoteIfAsked starts the server beside the TUI when --remote is
-// set; the returned stop is a no-op otherwise.
-func startRemoteIfAsked(cmd *cobra.Command, ws workspace.Workspace) (stop func(), err error) {
-	if on, _ := cmd.Flags().GetBool("remote"); !on {
-		return func() {}, nil
-	}
-	ro, err := remoteRunOptions(cmd, false)
-	if err != nil {
-		return nil, err
-	}
-	r, err := startRemote(cmd, ro, ws, io.Discard)
-	if err != nil {
-		return nil, err
-	}
-	return func() {
-		server.SetActive(nil)
-		r.Stop()
-	}, nil
-}
-
 func printDevices(w io.Writer, store *auth.Store) error {
 	devs, err := store.List()
 	if err != nil {

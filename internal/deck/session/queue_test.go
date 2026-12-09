@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/store"
@@ -329,7 +327,7 @@ func TestSteerFallsBackToInterruptThenSend(t *testing.T) {
 		t.Errorf("steered text appears %d times:\n%s", n, p[1])
 	}
 	// the first turn was interrupted, the stale approval is gone
-	gone := r.c.count(func(m tea.Msg) bool { _, ok := m.(ApprovalGoneMsg); return ok })
+	gone := r.c.count(func(m any) bool { _, ok := m.(ApprovalGoneMsg); return ok })
 	if gone != 1 {
 		t.Errorf("approval-gone messages = %d", gone)
 	}
@@ -363,7 +361,7 @@ func TestCancelQueued(t *testing.T) {
 	}
 	waitFor(t, "QueueChangedMsg after cancel", func() bool { return len(r.c.lastQueue()) == 1 })
 	waitFor(t, "QueueCancelledMsg", func() bool {
-		return r.c.count(func(m tea.Msg) bool {
+		return r.c.count(func(m any) bool {
 			qc, ok := m.(QueueCancelledMsg)
 			return ok && qc == QueueCancelledMsg{ThreadID: tid, AgentID: "claude", ItemID: a.Queued[0].ID}
 		}) == 1

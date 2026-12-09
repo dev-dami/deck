@@ -13,8 +13,6 @@ import (
 	"sync"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/dev-dami/deck/internal/app"
 	"github.com/dev-dami/deck/internal/message"
 	"github.com/dev-dami/deck/internal/permission"
@@ -43,7 +41,7 @@ type Core interface {
 }
 
 // Events is the app's event stream, as app.App.Events.
-type Events func(ctx context.Context) <-chan pubsub.Event[tea.Msg]
+type Events func(ctx context.Context) <-chan pubsub.Event[any]
 
 // raceStarter is the workspace's StartRace (workspace.Rooms).
 type raceStarter interface {

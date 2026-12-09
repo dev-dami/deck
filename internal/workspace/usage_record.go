@@ -312,11 +312,7 @@ func (w *DeckWorkspace) onLimits(ev deckagent.Event) {
 	w.mu.Lock()
 	cur := mergeLimits(w.limits[kind].Limits, *ev.Limits)
 	w.limits[kind] = LiveLimits{Limits: cur, At: at}
-	prog := w.prog
 	w.mu.Unlock()
-	if prog != nil {
-		go prog.Send(LimitsChangedMsg{Kind: kind})
-	}
 
 	if !w.usageOK() || len(ev.Limits.Windows) == 0 {
 		return

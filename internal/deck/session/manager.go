@@ -144,8 +144,6 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/attribution"
 	"github.com/dev-dami/deck/internal/deck/brand"
@@ -291,7 +289,7 @@ type Manager struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
-	out    chan tea.Msg
+	out    chan any
 	w      *writer
 	wg     sync.WaitGroup
 
@@ -353,7 +351,7 @@ func NewManager(adapters map[string]agent.Adapter, st *store.Store, cfg config.C
 		ctx:      ctx,
 		cancel:   cancel,
 		done:     make(chan struct{}),
-		out:      make(chan tea.Msg, 512),
+		out:      make(chan any, 512),
 		cfg:      cfg,
 		byID:     map[string]*agentState{},
 		counts:   map[string]int{},
@@ -428,12 +426,12 @@ func (m *Manager) Kinds() []string {
 // ApprovalGoneMsg, RelayMsg, PausedMsg, ContinuedMsg, MemberAddedMsg, NoticeMsg,
 // ModeChangedMsg, ModelChangedMsg, AutoApprovedMsg, AutoDeniedMsg, QueueChangedMsg,
 // EditedMsg.
-func (m *Manager) Updates() <-chan tea.Msg { return m.out }
+func (m *Manager) Updates() <-chan any { return m.out }
 
 // Listen returns a command that waits for the next update. Call it again from
 // Update after every message it delivers.
-func (m *Manager) Listen() tea.Cmd {
-	return func() tea.Msg {
+func (m *Manager) Listen() func() any {
+	return func() any {
 		select {
 		case msg := <-m.out:
 			return msg
@@ -555,7 +553,7 @@ func (m *Manager) thread(id string) *thread {
 
 // History returns a live thread's log as the messages the live stream carried,
 // for a view that needs to be rebuilt.
-func (m *Manager) History(threadID string) []tea.Msg {
+func (m *Manager) History(threadID string) []any {
 	t := m.thread(threadID)
 	if t == nil {
 		return nil
@@ -979,7 +977,7 @@ func (m *Manager) postFrom(t *thread, speaker, text string, targets []*agentStat
 		e.Images, e.ImageLabels = imagePaths(images), imageLabels(images)
 	}
 
-	var msgs []tea.Msg
+	var msgs []any
 	t.mu.Lock()
 	wasPaused := t.paused && local
 	if local {
@@ -1676,7 +1674,7 @@ func wait(wg *sync.WaitGroup, d time.Duration) {
 }
 
 // emit hands a message to the UI, giving up once the manager is closed.
-func (m *Manager) emit(msg tea.Msg) {
+func (m *Manager) emit(msg any) {
 	if msg == nil {
 		return
 	}
