@@ -186,6 +186,10 @@ func (s *Server) recheck(ctx context.Context, sid string) {
 func (s *Server) pumpWorkspace(ctx context.Context) {
 	for ev := range s.crew.changes.SubscribeDeck(ctx) {
 		c := ev.Payload
+		if c.Kind == workspace.ChangeArtifact && c.Artifact != nil {
+			s.feed.publish(&deckv1.Event{SessionId: c.SessionID, Kind: &deckv1.Event_ArtifactChanged{ArtifactChanged: c.Artifact}})
+			continue
+		}
 		if c.Kind == workspace.ChangeHighlight && c.Highlight != nil {
 			s.feed.publish(&deckv1.Event{SessionId: c.SessionID, Kind: &deckv1.Event_HighlightChanged{HighlightChanged: c.Highlight}})
 			continue
@@ -224,6 +228,9 @@ func (s *Server) capabilities() []string {
 	out := []string{"Video"}
 	if media.FFmpeg() != "" {
 		out = append(out, "VideoFrames")
+	}
+	if s.crew != nil && s.crew.artifacts != nil {
+		out = append(out, artifactMethods...)
 	}
 	if s.crew != nil && s.crew.highlights != nil {
 		out = append(out, "Highlights", "HighlightAction")

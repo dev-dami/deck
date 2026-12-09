@@ -3,10 +3,11 @@ import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import * as grpc from "@grpc/grpc-js";
 import { Duration, Effect, Either, Fiber, TestClock, TestContext } from "effect";
 import { describe, expect, test, vi } from "vitest";
 import { RpcError } from "../shared/effect";
-import { HandshakeFailed, readHandshake, stopChild, type Tail, unaryEffect } from "./decks";
+import { HandshakeFailed, readHandshake, stopChild, type Tail, unary, unaryEffect } from "./decks";
 
 const TOKEN = "ab".repeat(32);
 const HANDSHAKE = JSON.stringify({ v: 1, sock: "/tmp/deck-1.sock", token: TOKEN, pid: 7, version: "1.2.3" });
@@ -145,5 +146,35 @@ describe("unaryEffect", () => {
     expect(deadline).toBeGreaterThan(14_000);
     await Effect.runPromise(Fiber.interrupt(fiber));
     expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  test("propagates artifact_conflict from grpc-status-details-bin on ABORTED", async () => {
+    const enc = new TextEncoder();
+    const str = (n: number, s: string) => [(n << 3) | 2, s.length, ...enc.encode(s)];
+    const num = (n: number, v: number) => [(n << 3) | 0, v];
+    const bytes = (n: number, b: number[]) => [(n << 3) | 2, b.length, ...b];
+    const conflict = [...str(1, "art-7"), ...num(2, 1), ...num(3, 2), ...str(4, "stale_revision")];
+    const detail = Buffer.from([
+      ...num(1, grpc.status.ABORTED),
+      ...str(2, "stale"),
+      ...bytes(3, [...str(1, "type.googleapis.com/deck.v1.ArtifactConflict"), ...bytes(2, conflict)]),
+    ]);
+    const metadata = new grpc.Metadata();
+    metadata.set("grpc-status-details-bin", detail);
+
+    const aborted = client((_r, _o, cb) => cb({ code: grpc.status.ABORTED, details: "stale", message: "10 ABORTED", metadata }, null));
+    const expected = { id: "art-7", baseRevision: 1, currentRevision: 2, reason: "stale_revision" };
+
+    const eff = await Effect.runPromise(Effect.either(unaryEffect(aborted, "Info", {})));
+    expect(Either.isLeft(eff) && eff.left).toMatchObject({ code: grpc.status.ABORTED, message: "stale", artifact_conflict: expected });
+    await expect(unary(aborted, "Info", {})).resolves.toEqual({
+      ok: false,
+      code: grpc.status.ABORTED,
+      message: "stale",
+      artifact_conflict: expected,
+    });
+
+    const other = client((_r, _o, cb) => cb({ code: grpc.status.INVALID_ARGUMENT, details: "bad", message: "3 INVALID", metadata }, null));
+    await expect(unary(other, "Info", {})).resolves.toEqual({ ok: false, code: grpc.status.INVALID_ARGUMENT, message: "bad" });
   });
 });

@@ -21,6 +21,7 @@ import {
   type IconType,
   Loader2,
   Pencil,
+  Package,
   Play,
   RotateCcw,
   Search,
@@ -81,6 +82,29 @@ import { arrival, Fold, fadeIn, hasArrived, quiet, settle, Tick } from "./kit/mo
 import { VIRTUAL_AFTER, VirtualList } from "./kit/virtual";
 import { Markdown } from "./Markdown";
 import { type PlanActions, PlanCard, wasApproved } from "./PlanCard";
+import type { ArtifactSummary } from "../../shared/artifacts";
+
+const NO_ARTIFACTS: readonly ArtifactSummary[] = [];
+const ArtifactLinks = createContext<{ items: readonly ArtifactSummary[]; open: (id: string) => void } | null>(null);
+
+function ArtifactCards({ messages }: { messages: Message[] }) {
+  const links = useContext(ArtifactLinks);
+  if (links === null) return null;
+  const ids = new Set(messages.map((m) => m.id));
+  return links.items.filter((a) => a.source?.message_id && ids.has(a.source.message_id)).map((a) => (
+    <button
+      key={a.id}
+      type="button"
+      data-artifact-open={a.id}
+      aria-label={`Open artifact: ${a.title}`}
+      className={cn(CARD, "flex w-fit max-w-full items-center gap-3 px-3 py-2 text-left text-sm outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring")}
+      onClick={() => links.open(a.id)}
+    >
+      <Package className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0"><span className="block truncate font-medium">{a.title}</span><span className="block text-2xs text-muted-foreground">Open artifact · r{a.current_revision}</span></span>
+    </button>
+  ));
+}
 
 // A row of the timeline: a person's or a system message, an agent's turn
 // (its run of messages, actions.ts), or the shell's own note in the room
@@ -799,6 +823,7 @@ function AgentTurn({
           <Pieces ps={all} running={running} mark={mark} text={text} />
         </div>
       )}
+      <ArtifactCards messages={t.msgs} />
       {running && <Working since={m.created_at} />}
     </article>
   );
@@ -1230,6 +1255,8 @@ export function Timeline({
   subs,
   subAlone = false,
   parentThread = null,
+  artifacts = NO_ARTIFACTS,
+  onOpenArtifact,
 }: {
   messages: Message[];
   roster: AgentLine[];
@@ -1257,7 +1284,10 @@ export function Timeline({
   subAlone?: boolean;
   // The thread a sub-thread was opened from, which its briefs name.
   parentThread?: { id: string; title: string } | null;
+  artifacts?: readonly ArtifactSummary[];
+  onOpenArtifact?: (id: string) => void;
 }) {
+  const artifactLinks = useMemo(() => onOpenArtifact === undefined ? null : { items: artifacts, open: onOpenArtifact }, [artifacts, onOpenArtifact]);
   const ref = useRef<HTMLDivElement>(null);
   // Each agent's run of messages as one turn, its tool calls grouped; a
   // turn that did not change stays the same object, so its row keeps. A
@@ -1368,67 +1398,69 @@ export function Timeline({
   return (
     <ParentThread.Provider value={parent}>
       <Images.Provider value={readImage ?? null}>
-        <div className="relative min-h-0 flex-1" data-yolo-region="">
-          <div
-            className="timeline h-full overflow-y-auto"
-            ref={ref}
-            onScroll={(e) => {
-              const near = isNearBottom(e.currentTarget);
-              stick.current = near;
-              setAway(!near);
-            }}
-          >
-            {/* The end pads past the floating composer (--composer-h, set by
-                the room), so the last line rests above it. */}
-            <div className="timeline-inner mx-auto flex w-full max-w-(--chat-max) flex-col gap-6 px-6 pt-6 pb-[calc(var(--composer-h,0px)+1.5rem)]">
-              {more && (
-                <button
-                  type="button"
-                  className="older mx-auto h-7 rounded-full px-3 text-faint text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
-                  onClick={() => void older()}
-                  disabled={loading}
-                >
-                  {loading ? "Loading…" : "Load older messages"}
-                </button>
-              )}
-              {messages.length === 0 && <EmptyRoom roster={roster} theme={theme} />}
-              <VirtualList
-                items={rows}
-                keyOf={rowKey}
-                scroller={ref}
-                estimate={120}
-                gap={ROW_GAP}
-                className="flex flex-col gap-6"
-                onResize={pin}
-                reveal={shown}
-                render={(m) =>
-                  isTurn(m) && m.parent !== null ? (
-                    <SubTurnView t={m} roster={roster} theme={theme} node={subs?.get(m.agent)} task={tasks.get(m.agent) ?? ""} alone={subAlone} />
-                  ) : isTurn(m) ? (
-                    <TurnView t={m} roster={roster} theme={theme} mode={mode} actions={verbs} last={m.id === lastId} retry={retry} />
-                  ) : "role" in m ? (
-                    <MessageView m={m} roster={roster} theme={theme} mode={mode} actions={verbs} last={m.id === lastId} />
-                  ) : (
-                    <p className="room-note flex items-center gap-3 text-faint text-xs before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
-                      {m.text}
-                    </p>
-                  )
-                }
-              />
-              {changes !== null && changes.length > 0 && <ChangedFilesCard files={changes} onOpen={onOpenDiff} />}
-            </div>
-          </div>
-          {away && (
-            <button
-              type="button"
-              className="jump liquid-thick absolute inset-x-0 bottom-[calc(var(--composer-h,0px)+0.75rem)] z-10 mx-auto flex w-fit h-8 cursor-pointer items-center gap-1.5 rounded-full pr-3.5 pl-3 text-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={toBottom}
+        <ArtifactLinks.Provider value={artifactLinks}>
+          <div className="relative min-h-0 flex-1" data-yolo-region="">
+            <div
+              className="timeline h-full overflow-y-auto"
+              ref={ref}
+              onScroll={(e) => {
+                const near = isNearBottom(e.currentTarget);
+                stick.current = near;
+                setAway(!near);
+              }}
             >
-              <ArrowDown className="size-3.5" weight="bold" />
-              Jump to latest
-            </button>
-          )}
-        </div>
+              {/* The end pads past the floating composer (--composer-h, set by
+                  the room), so the last line rests above it. */}
+              <div className="timeline-inner mx-auto flex w-full max-w-(--chat-max) flex-col gap-6 px-6 pt-6 pb-[calc(var(--composer-h,0px)+1.5rem)]">
+                {more && (
+                  <button
+                    type="button"
+                    className="older mx-auto h-7 rounded-full px-3 text-faint text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+                    onClick={() => void older()}
+                    disabled={loading}
+                  >
+                    {loading ? "Loading…" : "Load older messages"}
+                  </button>
+                )}
+                {messages.length === 0 && <EmptyRoom roster={roster} theme={theme} />}
+                <VirtualList
+                  items={rows}
+                  keyOf={rowKey}
+                  scroller={ref}
+                  estimate={120}
+                  gap={ROW_GAP}
+                  className="flex flex-col gap-6"
+                  onResize={pin}
+                  reveal={shown}
+                  render={(m) =>
+                    isTurn(m) && m.parent !== null ? (
+                      <SubTurnView t={m} roster={roster} theme={theme} node={subs?.get(m.agent)} task={tasks.get(m.agent) ?? ""} alone={subAlone} />
+                    ) : isTurn(m) ? (
+                      <TurnView t={m} roster={roster} theme={theme} mode={mode} actions={verbs} last={m.id === lastId} retry={retry} />
+                    ) : "role" in m ? (
+                      <MessageView m={m} roster={roster} theme={theme} mode={mode} actions={verbs} last={m.id === lastId} />
+                    ) : (
+                      <p className="room-note flex items-center gap-3 text-faint text-xs before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
+                        {m.text}
+                      </p>
+                    )
+                  }
+                />
+                {changes !== null && changes.length > 0 && <ChangedFilesCard files={changes} onOpen={onOpenDiff} />}
+              </div>
+            </div>
+            {away && (
+              <button
+                type="button"
+                className="jump liquid-thick absolute inset-x-0 bottom-[calc(var(--composer-h,0px)+0.75rem)] z-10 mx-auto flex w-fit h-8 cursor-pointer items-center gap-1.5 rounded-full pr-3.5 pl-3 text-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={toBottom}
+              >
+                <ArrowDown className="size-3.5" weight="bold" />
+                Jump to latest
+              </button>
+            )}
+          </div>
+        </ArtifactLinks.Provider>
       </Images.Provider>
     </ParentThread.Provider>
   );

@@ -15,7 +15,17 @@ export function rpcEffect(
   request: Record<string, unknown>,
 ): Effect.Effect<unknown, RpcError | BridgeError> {
   return Effect.tryPromise({ try: () => bridge.rpcCall(deckId, method, request), catch: bridgeError }).pipe(
-    Effect.flatMap((r) => (r.ok ? Effect.succeed(r.value) : Effect.fail(new RpcError({ code: r.code, message: r.message })))),
+    Effect.flatMap((r) =>
+      r.ok
+        ? Effect.succeed(r.value)
+        : Effect.fail(
+            new RpcError(
+              r.artifact_conflict === undefined
+                ? { code: r.code, message: r.message }
+                : { code: r.code, message: r.message, artifact_conflict: r.artifact_conflict },
+            ),
+          ),
+    ),
   );
 }
 

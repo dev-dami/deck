@@ -16,7 +16,9 @@ import type {
   StartError,
   BrowserStateResponse,
 } from "../shared/bridge";
+import type { ArtifactConflict } from "../shared/artifacts";
 import { listenNow, RpcError, runFork, runPromise, unrefSleep } from "../shared/effect";
+import { conflictFromStatus } from "./artifactConflict";
 import type { Browser, BrowserRequest } from "./browser";
 
 // The deck binary on PATH, or null.
@@ -154,6 +156,15 @@ export function dial(Service: DeckClientCtor, sock: string, token: string): Deck
   });
 }
 
+// The ArtifactConflict a status carries, when it carries one.
+function conflictOf(err: grpc.ServiceError): ArtifactConflict | null {
+  for (const d of err.metadata?.get("grpc-status-details-bin") ?? []) {
+    const found = typeof d === "string" ? null : conflictFromStatus(d);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
 // One unary call. The gRPC deadline is its timeout (the engine sees it
 // too); interrupting the effect cancels the call.
 export function unaryEffect(client: DeckClient, method: string, request: object, timeoutMs = 120_000): Effect.Effect<unknown, RpcError> {
@@ -165,7 +176,20 @@ export function unaryEffect(client: DeckClient, method: string, request: object,
     }
     const deadline = new Date(Date.now() + timeoutMs);
     const call = fn.call(client, request, { deadline }, (err: grpc.ServiceError | null, value: unknown) => {
-      resume(err !== null ? Effect.fail(new RpcError({ code: err.code, message: err.details || err.message })) : Effect.succeed(value));
+      if (err !== null) {
+        const conflict = err.code === grpc.status.ABORTED ? conflictOf(err) : null;
+        resume(
+          Effect.fail(
+            new RpcError(
+              conflict === null
+                ? { code: err.code, message: err.details || err.message }
+                : { code: err.code, message: err.details || err.message, artifact_conflict: conflict },
+            ),
+          ),
+        );
+      } else {
+        resume(Effect.succeed(value));
+      }
     }) as { cancel?: () => void } | undefined;
     return Effect.sync(() => call?.cancel?.());
   });
@@ -175,7 +199,10 @@ export function unaryEffect(client: DeckClient, method: string, request: object,
 export function unary(client: DeckClient, method: string, request: object, timeoutMs = 120_000): Promise<RpcResult> {
   return runPromise(
     Effect.match(unaryEffect(client, method, request, timeoutMs), {
-      onFailure: (e): RpcResult => ({ ok: false, code: e.code, message: e.message }),
+      onFailure: (e): RpcResult =>
+        e.artifact_conflict === undefined
+          ? { ok: false, code: e.code, message: e.message }
+          : { ok: false, code: e.code, message: e.message, artifact_conflict: e.artifact_conflict },
       onSuccess: (value): RpcResult => ({ ok: true, value }),
     }),
   );
