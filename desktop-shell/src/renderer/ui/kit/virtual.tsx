@@ -1,14 +1,32 @@
-import { Fragment, type ReactElement, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactElement, type RefObject, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 // A list longer than this renders only the rows in view.
-export const VIRTUAL_AFTER = 200;
+export const VIRTUAL_AFTER = 40;
 
 // Where each row starts, when each row takes its height plus gap:
 // offsets[i] is the top of row i and offsets[n] the end of the last gap.
 export function rowOffsets(heights: readonly number[], gap: number): number[] {
-  const out = [0];
-  for (const h of heights) out.push(out[out.length - 1]! + h + gap);
+  const n = heights.length;
+  const out = new Array<number>(n + 1);
+  out[0] = 0;
+  let acc = 0;
+  for (let i = 0; i < n; i++) {
+    acc += heights[i]! + gap;
+    out[i + 1] = acc;
+  }
   return out;
+}
+
+// Read a ResizeObserver entry's block size without forcing synchronous layout.
+export function entryHeight(entry: {
+  borderBoxSize?: ReadonlyArray<{ blockSize: number }>;
+  contentRect: { height: number };
+  target: { getBoundingClientRect: () => { height: number } };
+}): number {
+  const box = entry.borderBoxSize?.[0]?.blockSize;
+  if (box !== undefined && box > 0) return box;
+  if (entry.contentRect.height > 0) return entry.contentRect.height;
+  return entry.target.getBoundingClientRect().height;
 }
 
 // The rows that show between top and bottom (pixels from the list's top),
@@ -77,11 +95,13 @@ function Windowed<T>({ items, keyOf, render, scroller, estimate, gap, as = "div"
   const [measured, setMeasured] = useState(0);
   const outer = useRef<HTMLElement | null>(null);
   const inner = useRef<HTMLElement | null>(null);
-  const keys = items.map(keyOf);
-  const offsets = rowOffsets(
-    keys.map((k) => heights.current.get(k) ?? estimate),
-    gap,
-  );
+  const keys = useMemo(() => items.map(keyOf), [items, keyOf]);
+  const offsets = useMemo(() => {
+    const h = new Array<number>(keys.length);
+    const map = heights.current;
+    for (let i = 0; i < keys.length; i++) h[i] = map.get(keys[i]!) ?? estimate;
+    return rowOffsets(h, gap);
+  }, [keys, estimate, gap, measured]);
   // The part of the list in view, in pixels from its top.
   const [view, setView] = useState({ top: 0, height: 0 });
   const { start, end } = visibleRange(offsets, view.top, view.top + Math.max(view.height, estimate), overscan);
@@ -129,7 +149,7 @@ function Windowed<T>({ items, keyOf, render, scroller, estimate, gap, as = "div"
       let changed = false;
       for (const e of entries) {
         const k = keyOfEl.current.get(e.target);
-        const h = e.target.getBoundingClientRect().height;
+        const h = entryHeight(e);
         if (k !== undefined && h > 0 && heights.current.get(k) !== h) {
           heights.current.set(k, h);
           changed = true;
@@ -143,36 +163,47 @@ function Windowed<T>({ items, keyOf, render, scroller, estimate, gap, as = "div"
       watched.current.clear();
     };
   }, []);
+  // Attach newly mounted rows to ResizeObserver and measure only unmeasured rows
+  // once; already-watched rows report height changes via ResizeObserver with zero
+  // per-render forced getBoundingClientRect() reflows.
   useLayoutEffect(() => {
     const box = inner.current;
     const ro = observer.current;
     if (box === null || ro === null) return;
-    const rows = [...box.children].filter((c) => !(c as HTMLElement).dataset["vspacer"]);
+    const children = box.children;
     const now = new Set<Element>();
-    let changed = false;
-    rows.forEach((el, i) => {
-      const k = keys[start + i];
-      if (k === undefined) return;
+    const unmeasured: Array<{ el: Element; k: string }> = [];
+    let rowIdx = 0;
+    for (let i = 0; i < children.length; i++) {
+      const el = children[i]!;
+      if ((el as HTMLElement).dataset["vspacer"]) continue;
+      const k = keys[start + rowIdx++];
+      if (k === undefined) continue;
       now.add(el);
       keyOfEl.current.set(el, k);
       if (!watched.current.has(el)) {
         ro.observe(el);
         watched.current.add(el);
+        if (!heights.current.has(k)) unmeasured.push({ el, k });
       }
-      const h = el.getBoundingClientRect().height;
-      if (h > 0 && heights.current.get(k) !== h) {
-        heights.current.set(k, h);
-        changed = true;
-      }
-    });
+    }
     for (const el of watched.current) {
       if (!now.has(el)) {
         ro.unobserve(el);
         watched.current.delete(el);
       }
     }
+    if (unmeasured.length === 0) return;
+    let changed = false;
+    for (const { el, k } of unmeasured) {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0 && heights.current.get(k) !== h) {
+        heights.current.set(k, h);
+        changed = true;
+      }
+    }
     if (changed) setMeasured((n) => n + 1);
-  });
+  }, [start, end, keys]);
 
   const onResizeRef = useRef(onResize);
   onResizeRef.current = onResize;

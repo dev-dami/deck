@@ -182,9 +182,11 @@ function step(state: UiState, a: UiAction): UiState {
 // a session in the background; that marks it unread at once. Over v2 only
 // the open session's list changes, so this marks nothing there.
 function trackActivity(state: UiState, lists: Record<string, readonly unknown[]>): UiState {
+  if (lists === state.lists) return state;
   let unread = state.unread;
   const open = onScreen(state);
-  for (const [id, list] of Object.entries(lists)) {
+  for (const id in lists) {
+    const list = lists[id];
     if (id !== open && list !== state.lists[id] && unread[id] !== true) unread = { ...unread, [id]: true };
   }
   return { ...state, unread, lists };

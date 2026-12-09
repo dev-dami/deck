@@ -168,6 +168,113 @@ describe("messages", () => {
     });
     expect(st.messages["s1"]).toEqual([]);
   });
+
+  test("incremental streaming, out-of-order, edits, created_at moves, and deletes match naive merge", () => {
+    const naiveMerge = (existing: Message[], incoming: Message[]): Message[] => {
+      const byId = new Map<string, Message>();
+      for (const m of existing) byId.set(m.id, m);
+      for (const m of incoming) {
+        const cur = byId.get(m.id);
+        if (cur === undefined || Date.parse(m.updated_at) >= Date.parse(cur.updated_at)) {
+          byId.set(m.id, m);
+        }
+      }
+      return [...byId.values()].sort(
+        (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id),
+      );
+    };
+
+    const seed = [
+      msg("m2", "2026-10-12T09:02:00Z", "two"),
+      msg("m1", "2026-10-12T09:01:00Z", "one"),
+      msg("m3", "2026-10-12T09:03:00Z", "three"),
+    ];
+    let st = reduce(initialState, {
+      type: "messages.loaded",
+      sessionId: "s1",
+      messages: seed,
+      more: false,
+      cursor: null,
+      latest: true,
+    });
+    let expected = naiveMerge([], seed);
+    expect(st.messages["s1"]).toEqual(expected);
+
+    const events: Array<
+      | { e: "message.created" | "message.updated"; p: Message }
+      | { e: "message.deleted"; p: { id: string; session_id: string } }
+    > = [
+      // Tail append
+      { e: "message.created", p: msg("m4", "2026-10-12T09:04:00Z", "four-0") },
+      // Tail streaming updates
+      {
+        e: "message.updated",
+        p: msg("m4", "2026-10-12T09:04:01Z", "four-1", "2026-10-12T09:04:00Z"),
+      },
+      {
+        e: "message.updated",
+        p: msg("m4", "2026-10-12T09:04:02Z", "four-2", "2026-10-12T09:04:00Z"),
+      },
+      // Equal updated_at replaces
+      {
+        e: "message.updated",
+        p: msg("m4", "2026-10-12T09:04:02Z", "four-2b", "2026-10-12T09:04:00Z"),
+      },
+      // Stale tail update ignored
+      {
+        e: "message.updated",
+        p: msg("m4", "2026-10-12T09:03:59Z", "stale", "2026-10-12T09:04:00Z"),
+      },
+      // Out-of-order insert at start & middle & same-timestamp tie-break
+      { e: "message.created", p: msg("m0", "2026-10-12T09:00:00Z", "zero") },
+      { e: "message.created", p: msg("m2b", "2026-10-12T09:02:00Z", "two-b") },
+      { e: "message.created", p: msg("m2a", "2026-10-12T09:02:00Z", "two-a") },
+      // Middle update in place
+      {
+        e: "message.updated",
+        p: msg("m2", "2026-10-12T09:05:00Z", "two-edited", "2026-10-12T09:02:00Z"),
+      },
+      // Stale middle update ignored
+      {
+        e: "message.updated",
+        p: msg("m2", "2026-10-12T09:04:00Z", "two-stale", "2026-10-12T09:02:00Z"),
+      },
+      // created_at changed on existing message moves its sorted position
+      {
+        e: "message.updated",
+        p: msg("m1", "2026-10-12T09:06:00Z", "one-moved", "2026-10-12T09:05:30Z"),
+      },
+      // Delete middle and non-existent
+      { e: "message.deleted", p: { id: "m2a", session_id: "s1" } },
+      { e: "message.deleted", p: { id: "missing", session_id: "s1" } },
+      // Another tail update after delete
+      {
+        e: "message.updated",
+        p: msg("m1", "2026-10-12T09:06:05Z", "one-tail", "2026-10-12T09:05:30Z"),
+      },
+    ];
+
+    for (const ev of events) {
+      st = reduce(st, { type: "event", event: ev });
+      if (ev.e === "message.deleted") {
+        expected = expected.filter((m) => m.id !== ev.p.id);
+      } else {
+        expected = naiveMerge(expected, [ev.p]);
+      }
+      expect(st.messages["s1"]).toEqual(expected);
+    }
+
+    // Stale event should keep the exact same state reference (no spurious notify).
+    const before = st;
+    st = reduce(st, {
+      type: "event",
+      event: {
+        e: "message.updated",
+        p: msg("m1", "2026-10-12T09:00:00Z", "very-stale", "2026-10-12T09:05:30Z"),
+      },
+    });
+    expect(st).toBe(before);
+  });
 });
 
 describe("approvals", () => {

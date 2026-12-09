@@ -1,5 +1,40 @@
 import { describe, expect, test } from "vitest";
-import { rowOffsets, visibleRange } from "./virtual";
+import { entryHeight, rowOffsets, VIRTUAL_AFTER, visibleRange } from "./virtual";
+
+describe("VIRTUAL_AFTER", () => {
+  test("virtualizes lists once they grow past 40 rows", () => {
+    expect(VIRTUAL_AFTER).toBe(40);
+  });
+});
+
+describe("entryHeight", () => {
+  test("reads ResizeObserver borderBoxSize or contentRect without forcing getBoundingClientRect reflow", () => {
+    const boom = () => {
+      throw new Error("unexpected forced reflow");
+    };
+    expect(
+      entryHeight({
+        borderBoxSize: [{ blockSize: 142 }],
+        contentRect: { height: 120 },
+        target: { getBoundingClientRect: boom },
+      }),
+    ).toBe(142);
+    expect(
+      entryHeight({
+        borderBoxSize: [],
+        contentRect: { height: 96 },
+        target: { getBoundingClientRect: boom },
+      }),
+    ).toBe(96);
+    expect(
+      entryHeight({
+        borderBoxSize: [],
+        contentRect: { height: 0 },
+        target: { getBoundingClientRect: () => ({ height: 84 }) },
+      }),
+    ).toBe(84);
+  });
+});
 
 describe("rowOffsets", () => {
   test("each row starts after the rows and gaps above it", () => {

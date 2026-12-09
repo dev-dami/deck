@@ -88,6 +88,110 @@ describe("tokenLines", () => {
     expect(highlightCode("x".repeat(1001), "go")).toBeNull();
     expect(highlightCode("x = 1", "python")).not.toBeNull();
   });
+
+  test("streaming incremental highlightCode matches naive tokenLines across tricky constructs and keeps prefix line refs", () => {
+    const cases: Array<{ lang: string; code: string }> = [
+      {
+        lang: "typescript",
+        code: [
+          "import { x } from 'mod';",
+          "// line comment",
+          "const re = /\\/\\*|`|\";/g;",
+          "export function compute(a: Array<number>): string {",
+          "  /* block comment",
+          "     spanning multiple lines",
+          "  */",
+          "  const s = `head ${a.map((v) => {",
+          "    return v + 1;",
+          "  }).join(',')} tail`;",
+          "  try {",
+          "    return s;",
+          "  }",
+          "  catch (err) {",
+          '    return "line1 \\',
+          'line2";',
+          "  }",
+          "}",
+          "a < b;",
+          "c > ()",
+          "foo",
+          "()",
+        ].join("\n"),
+      },
+      {
+        lang: "go",
+        code: [
+          "package main",
+          "// comment",
+          "func main() {",
+          "\traw := `multi",
+          "line raw`",
+          "\t/* block",
+          "\tcomment */",
+          "\tx := 42",
+          "\t_ = raw",
+          "\t_ = x",
+          "}",
+        ].join("\n"),
+      },
+      {
+        lang: "python",
+        code: [
+          "def greet(name):",
+          '    """multi',
+          "    line doc",
+          '    """',
+          "    x = 1 + \\",
+          "        2",
+          "    # comment",
+          '    return f"hi {name} {x}"',
+        ].join("\n"),
+      },
+      {
+        lang: "rust",
+        code: [
+          "fn main() {",
+          "    /* outer /* nested */ still comment */",
+          '    let s = r#"raw',
+          'string"#;',
+          "    let n = 10;",
+          "}",
+        ].join("\n"),
+      },
+      {
+        lang: "json",
+        code: '{\n  "a": 1,\n  "b": [true, "x", null]\n}',
+      },
+    ];
+
+    for (const { lang, code } of cases) {
+      // Stream in small chunks so we hit inside comments, strings, templates, parens, and line endings.
+      for (let cut = 1; cut <= code.length; cut += 7) {
+        const prefix = code.slice(0, cut);
+        expect(highlightCode(prefix, lang), `${lang}@${cut}`).toEqual(tokenLines(prefix, lang));
+      }
+      expect(highlightCode(code, lang), `${lang}@full`).toEqual(tokenLines(code, lang));
+    }
+
+    // Edits, deletions, and language switch on the same text still match tokenLines.
+    const edited = "const y = 2;\nexport const z = 3;";
+    expect(highlightCode(edited, "typescript")).toEqual(tokenLines(edited, "typescript"));
+    expect(highlightCode(edited, "javascript")).toEqual(tokenLines(edited, "javascript"));
+
+    // Reference stability: finalized prefix lines reuse exact Seg[] references while streaming.
+    const s1 = "const a = 1;\nconst b = 2;\nconst c = ";
+    const s2 = "const a = 1;\nconst b = 2;\nconst c = 3;\nconst d = 4;";
+    const l1 = highlightCode(s1, "typescript")!;
+    const l2 = highlightCode(s2, "typescript")!;
+    expect(l2[0]).toBe(l1[0]);
+    expect(l2[1]).toBe(l1[1]);
+    expect(l2).toEqual(tokenLines(s2, "typescript"));
+
+    // Exceeding MAX_LINE mid-stream returns null.
+    const ok = "const a = 1;\n";
+    expect(highlightCode(ok, "typescript")).not.toBeNull();
+    expect(highlightCode(`${ok}${"x".repeat(1001)}`, "typescript")).toBeNull();
+  });
 });
 
 describe("highlightRows", () => {

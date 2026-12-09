@@ -252,4 +252,55 @@ describe("the per-project app state", () => {
     expect(projectState("p8").engine).toBeNull();
     dropProject("p8");
   });
+
+  test("streaming assistant deltas in the open room preserve room status without spurious notify, while user messages and background messages update status", () => {
+    const store = deck();
+    const rooms = new RoomMetaStore();
+    attachProject("stream1", "folder:/stream1", store, { changes: async () => [], rooms, capabilities: () => ["ArchiveSession"] });
+    dispatchUi("stream1", { type: "open", id: "a" });
+    store.dispatch({ type: "event", event: { e: "message.created", p: msg("m1", "a", "hi") } });
+    // Put room a into engine error state at 09:00:00Z.
+    rooms.apply({ k: "session", id: "a", attention: "error", branch: "", archived: false, parent: "", lead: null });
+    expect(projectState("stream1").rooms["a"]?.state).toBe("needs-you");
+    const statusBefore = projectState("stream1").rooms["a"];
+    let calls = 0;
+    const off = subscribe(() => calls++);
+    // Streaming assistant updates to open room do not change unread or room status, so subscribers are not spammed.
+    for (let i = 0; i < 5; i++) {
+      store.dispatch({
+        type: "event",
+        event: {
+          e: "message.updated",
+          p: { ...msg("m1", "a", `hi ${i}`), updated_at: `2026-10-19T09:00:0${i + 1}Z` },
+        },
+      });
+    }
+    expect(projectState("stream1").rooms["a"]).toBe(statusBefore);
+    expect(calls).toBe(0);
+    // A user message newer than 09:00:00Z advances actedAt and clears the engine error status.
+    store.dispatch({
+      type: "event",
+      event: {
+        e: "message.created",
+        p: {
+          id: "u1",
+          session_id: "a",
+          role: "user",
+          created_at: "2026-10-19T09:01:00Z",
+          updated_at: "2026-10-19T09:01:00Z",
+          finished: true,
+          parts: [{ type: "text", text: "try again" }],
+        },
+      },
+    });
+    expect(projectState("stream1").rooms["a"]?.state).toBe("idle");
+    expect(calls).toBe(1);
+    // A background room message still marks it unread and notifies.
+    store.dispatch({ type: "event", event: { e: "message.created", p: msg("mb1", "b", "done") } });
+    expect(projectState("stream1").ui.unread).toEqual({ b: true });
+    expect(projectState("stream1").rooms["b"]?.state).toBe("done");
+    expect(calls).toBe(2);
+    off();
+    dropProject("stream1");
+  });
 });

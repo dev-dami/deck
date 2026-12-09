@@ -1,9 +1,9 @@
-import { Fragment, useMemo } from "react";
+import { Fragment, memo, useMemo } from "react";
 import { expandTabs, highlightCode, langOfFence, type Seg } from "../highlight";
 
 // A line's pieces as spans with their colour class; a changed word adds
 // diff-word. Text stays text: React escapes it.
-export function SegLine({ segs }: { segs: readonly Seg[] }) {
+export const SegLine = memo(function SegLine({ segs }: { segs: readonly Seg[] }) {
   let col = 0;
   return (
     <>
@@ -15,11 +15,11 @@ export function SegLine({ segs }: { segs: readonly Seg[] }) {
       })}
     </>
   );
-}
+});
 
 // A fenced code block from agent markdown, coloured when Deck knows its
 // language.
-export function CodeBlock({ text, lang }: { text: string; lang: string }) {
+export const CodeBlock = memo(function CodeBlock({ text, lang }: { text: string; lang: string }) {
   const lines = useMemo(() => highlightCode(text, langOfFence(lang)), [text, lang]);
   return (
     <pre className="codeblock syn-scope" data-lang={lang}>
@@ -35,4 +35,4 @@ export function CodeBlock({ text, lang }: { text: string; lang: string }) {
       </code>
     </pre>
   );
-}
+});

@@ -159,6 +159,8 @@ const FENCE: Record<string, string> = {
 
 // The language a fenced code block names after its ```.
 export function langOfFence(info: string): string | null {
+  const direct = FENCE[info];
+  if (direct !== undefined) return direct;
   const word = info.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   return FENCE[word] ?? null;
 }
@@ -237,16 +239,35 @@ function classOf(t: Token, parent: string): string {
   return parent;
 }
 
-function flatten(stream: TokenStream, cls: string, out: Seg[]): void {
-  if (typeof stream === "string") {
-    if (stream !== "") out.push({ text: stream, cls, mark: false });
+function pushSegText(text: string, cls: string, lines: Seg[][]): void {
+  if (text === "") return;
+  let nl = text.indexOf("\n");
+  if (nl < 0) {
+    lines[lines.length - 1]!.push({ text, cls, mark: false });
     return;
+  }
+  let start = 0;
+  while (nl >= 0) {
+    if (nl > start) lines[lines.length - 1]!.push({ text: text.slice(start, nl), cls, mark: false });
+    lines.push([]);
+    start = nl + 1;
+    nl = text.indexOf("\n", start);
+  }
+  if (start < text.length) lines[lines.length - 1]!.push({ text: text.slice(start), cls, mark: false });
+}
+
+function flattenLines(stream: TokenStream, cls: string, lines: Seg[][]): number {
+  if (typeof stream === "string") {
+    pushSegText(stream, cls, lines);
+    return stream.length;
   }
   if (Array.isArray(stream)) {
-    for (const s of stream) flatten(s, cls, out);
-    return;
+    let n = 0;
+    for (const s of stream) n += flattenLines(s, cls, lines);
+    return n;
   }
-  flatten(stream.content, classOf(stream, cls), out);
+  flattenLines(stream.content, classOf(stream, cls), lines);
+  return stream.length;
 }
 
 // Past these a file or a line goes plain: colour is not worth the time.
@@ -259,24 +280,298 @@ export const MAX_LINE = 1000;
 export function tokenLines(text: string, lang: string | null): Seg[][] | null {
   const grammar = lang === null ? undefined : Prism.languages[lang];
   if (grammar === undefined) return null;
-  const segs: Seg[] = [];
-  flatten(Prism.tokenize(text, grammar), "", segs);
   const lines: Seg[][] = [[]];
-  for (const s of segs) {
-    const parts = s.text.split("\n");
-    parts.forEach((p, i) => {
-      if (i > 0) lines.push([]);
-      if (p !== "") lines[lines.length - 1]?.push({ text: p, cls: s.cls, mark: false });
-    });
-  }
+  flattenLines(Prism.tokenize(text, grammar), "", lines);
   return lines;
+}
+
+const INCR_LANGS = new Set(["typescript", "javascript", "go", "python", "rust", "json", "c", "cpp", "java", "css"]);
+
+function tokenText(stream: TokenStream): string {
+  if (typeof stream === "string") return stream;
+  if (Array.isArray(stream)) {
+    let out = "";
+    for (const s of stream) out += tokenText(s);
+    return out;
+  }
+  return tokenText(stream.content);
+}
+
+// Tokenize text and locate the latest newline boundary where Prism's lexer state
+// is provably clean (no unclosed multiline delimiter, paren, generic angle, or
+// cross-line lookahead), so subsequent streaming deltas only re-tokenize the tail.
+function tokenizeTracked(text: string, grammar: Prism.Grammar, lang: string): { lines: Seg[][]; safeLine: number; safeOffset: number } {
+  const stream = Prism.tokenize(text, grammar);
+  const lines: Seg[][] = [[]];
+  let offset = 0;
+  let dirty = false;
+  let parenDepth = 0;
+  let angleDepth = 0;
+  let lineEnd: "" | "safe" | "unsafe" = "";
+  let endsBackslash = false;
+  let prevChar = "";
+  let safeLine = 0;
+  let safeOffset = 0;
+  const trackAngles = lang === "typescript";
+  const isPython = lang === "python";
+  const isGo = lang === "go";
+  const isJson = lang === "json";
+
+  for (const item of stream) {
+    if (typeof item === "string") {
+      const startLine = lines.length - 1;
+      pushSegText(item, "", lines);
+      let curLine = startLine;
+      for (let i = 0; i < item.length; i++) {
+        const ch = item[i]!;
+        if (ch === "\n") {
+          curLine++;
+          if (!dirty && !endsBackslash && parenDepth === 0 && angleDepth === 0 && (isJson || lineEnd !== "unsafe")) {
+            safeLine = curLine;
+            safeOffset = offset + i + 1;
+          }
+          lineEnd = "";
+          endsBackslash = false;
+          prevChar = "\n";
+          continue;
+        }
+        if (ch === "\r" || ch === " " || ch === "\t") {
+          if (ch !== "\r") prevChar = ch;
+          continue;
+        }
+        endsBackslash = ch === "\\";
+        if (ch === "`" || ch === '"' || ch === "'") dirty = true;
+        else if (prevChar === "/" && ch === "*") dirty = true;
+        else if (ch === "(") parenDepth++;
+        else if (ch === ")" && parenDepth > 0) parenDepth--;
+        else if (trackAngles && ch === "<") angleDepth++;
+        else if (trackAngles && ch === ">" && angleDepth > 0) angleDepth--;
+        lineEnd = isJson ? "safe" : "unsafe";
+        prevChar = ch;
+      }
+      offset += item.length;
+      continue;
+    }
+
+    const len = flattenLines(item, "", lines);
+    const type = item.type;
+    endsBackslash = false;
+    if (type === "comment") {
+      const raw = typeof item.content === "string" ? item.content : tokenText(item.content);
+      if (raw.startsWith("/*") && !raw.endsWith("*/")) dirty = true;
+      else lineEnd = "safe";
+      prevChar = raw[raw.length - 1] ?? "";
+    } else if (type === "punctuation" || type === "operator") {
+      const raw = typeof item.content === "string" ? item.content : tokenText(item.content);
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i]!;
+        if (prevChar === "/" && ch === "*") dirty = true;
+        else if (ch === "(") parenDepth++;
+        else if (ch === ")" && parenDepth > 0) parenDepth--;
+        else if (trackAngles && ch === "<") angleDepth++;
+        else if (trackAngles && ch === ">" && angleDepth > 0) angleDepth--;
+        prevChar = ch;
+      }
+      if (isJson) lineEnd = "safe";
+      else if (type === "punctuation" && (raw === ";" || raw === "}" || raw === "{" || (isGo && (raw === ")" || raw === "]")) || (isPython && (raw === ":" || raw === ")" || raw === "]" || raw === "}")))) {
+        lineEnd = "safe";
+      } else {
+        lineEnd = "unsafe";
+      }
+    } else if (
+      type === "string" ||
+      type === "char" ||
+      type === "number" ||
+      type === "boolean" ||
+      type === "constant" ||
+      type === "template-string" ||
+      type === "triple-quoted-string" ||
+      type === "string-interpolation" ||
+      type === "regex"
+    ) {
+      lineEnd = isJson || isGo || isPython ? "safe" : "unsafe";
+      prevChar = "";
+    } else {
+      lineEnd = "unsafe";
+      prevChar = "";
+    }
+    offset += len;
+  }
+  return { lines, safeLine, safeOffset };
+}
+
+interface LimitState {
+  exceeded: boolean;
+  lineCount: number;
+  lastLineLen: number;
+}
+
+function scanLimits(text: string, lineCount: number, lastLineLen: number): LimitState {
+  let pos = 0;
+  let rows = lineCount;
+  let col = lastLineLen;
+  while (pos < text.length) {
+    const nl = text.indexOf("\n", pos);
+    if (nl < 0) {
+      col += text.length - pos;
+      if (col > MAX_LINE) return { exceeded: true, lineCount: rows, lastLineLen: col };
+      break;
+    }
+    col += nl - pos;
+    if (col > MAX_LINE) return { exceeded: true, lineCount: rows, lastLineLen: col };
+    rows++;
+    if (rows > MAX_ROWS) return { exceeded: true, lineCount: rows, lastLineLen: 0 };
+    col = 0;
+    pos = nl + 1;
+  }
+  return { exceeded: false, lineCount: rows, lastLineLen: col };
+}
+
+interface HighlightCacheEntry {
+  lang: string;
+  text: string;
+  lines: Seg[][] | null;
+  safeLine: number;
+  safeOffset: number;
+  lineCount: number;
+  lastLineLen: number;
+}
+
+const HL_CACHE_SIZE = 8;
+const hlCache: HighlightCacheEntry[] = [];
+
+function promoteHighlight(idx: number): void {
+  if (idx <= 0) return;
+  const entry = hlCache[idx];
+  if (entry === undefined) return;
+  if (idx === 1) {
+    hlCache[1] = hlCache[0]!;
+    hlCache[0] = entry;
+    return;
+  }
+  hlCache.splice(idx, 1);
+  hlCache.unshift(entry);
+}
+
+function rememberHighlight(entry: HighlightCacheEntry): void {
+  if (hlCache.length >= HL_CACHE_SIZE) hlCache.pop();
+  hlCache.unshift(entry);
+}
+
+function replaceHighlight(idx: number, entry: HighlightCacheEntry): void {
+  hlCache[idx] = entry;
+  promoteHighlight(idx);
+}
+
+function joinLines(prefix: readonly Seg[][], count: number, tail: readonly Seg[][]): Seg[][] {
+  const out = new Array<Seg[]>(count + tail.length);
+  for (let i = 0; i < count; i++) out[i] = prefix[i]!;
+  for (let i = 0; i < tail.length; i++) out[count + i] = tail[i]!;
+  return out;
 }
 
 // A fenced code block's lines, or null to show it plain.
 export function highlightCode(text: string, lang: string | null): Seg[][] | null {
-  const lines = text.split("\n");
-  if (lines.length > MAX_ROWS || lines.some((l) => l.length > MAX_LINE)) return null;
-  return tokenLines(text, lang);
+  const grammar = lang === null ? undefined : Prism.languages[lang];
+  if (grammar === undefined || lang === null) return null;
+
+  let prefixIdx = -1;
+  let prefixLen = -1;
+  for (let i = 0; i < hlCache.length; i++) {
+    const e = hlCache[i]!;
+    if (e.lang !== lang) continue;
+    if (e.text === text) {
+      promoteHighlight(i);
+      return e.lines;
+    }
+    const len = e.text.length;
+    if (
+      text.length > len &&
+      len > prefixLen &&
+      (len === 0 || text.charCodeAt(len - 1) === e.text.charCodeAt(len - 1)) &&
+      text.startsWith(e.text)
+    ) {
+      prefixIdx = i;
+      prefixLen = len;
+    }
+  }
+
+  if (prefixIdx >= 0) {
+    const prefixMatch = hlCache[prefixIdx]!;
+    if (prefixMatch.lines === null) {
+      // Once limits are exceeded, appending more characters still exceeds them.
+      replaceHighlight(prefixIdx, { ...prefixMatch, text, lines: null });
+      return null;
+    }
+    const delta = text.slice(prefixMatch.text.length);
+    const lim = scanLimits(delta, prefixMatch.lineCount, prefixMatch.lastLineLen);
+    if (lim.exceeded) {
+      replaceHighlight(prefixIdx, {
+        lang,
+        text,
+        lines: null,
+        safeLine: 0,
+        safeOffset: 0,
+        lineCount: lim.lineCount,
+        lastLineLen: lim.lastLineLen,
+      });
+      return null;
+    }
+    if (INCR_LANGS.has(lang) && prefixMatch.safeOffset > 0) {
+      const tail = tokenizeTracked(text.slice(prefixMatch.safeOffset), grammar, lang);
+      const lines = joinLines(prefixMatch.lines, prefixMatch.safeLine, tail.lines);
+      replaceHighlight(prefixIdx, {
+        lang,
+        text,
+        lines,
+        safeLine: prefixMatch.safeLine + tail.safeLine,
+        safeOffset: prefixMatch.safeOffset + tail.safeOffset,
+        lineCount: lim.lineCount,
+        lastLineLen: lim.lastLineLen,
+      });
+      return lines;
+    }
+    const full = INCR_LANGS.has(lang)
+      ? tokenizeTracked(text, grammar, lang)
+      : { lines: tokenLines(text, lang)!, safeLine: 0, safeOffset: 0 };
+    replaceHighlight(prefixIdx, {
+      lang,
+      text,
+      lines: full.lines,
+      safeLine: full.safeLine,
+      safeOffset: full.safeOffset,
+      lineCount: lim.lineCount,
+      lastLineLen: lim.lastLineLen,
+    });
+    return full.lines;
+  }
+
+  const lim = scanLimits(text, 1, 0);
+  if (lim.exceeded) {
+    rememberHighlight({
+      lang,
+      text,
+      lines: null,
+      safeLine: 0,
+      safeOffset: 0,
+      lineCount: lim.lineCount,
+      lastLineLen: lim.lastLineLen,
+    });
+    return null;
+  }
+  const full = INCR_LANGS.has(lang)
+    ? tokenizeTracked(text, grammar, lang)
+    : { lines: tokenLines(text, lang)!, safeLine: 0, safeOffset: 0 };
+  rememberHighlight({
+    lang,
+    text,
+    lines: full.lines,
+    safeLine: full.safeLine,
+    safeOffset: full.safeOffset,
+    lineCount: lim.lineCount,
+    lastLineLen: lim.lastLineLen,
+  });
+  return full.lines;
 }
 
 // The coloured pieces of each line row of a diff (null for the rest). Each

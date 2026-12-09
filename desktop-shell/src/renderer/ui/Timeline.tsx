@@ -1315,19 +1315,28 @@ export function Timeline({
   // subagent's run is a turn of its own under its parent's: a CLI-native
   // one's name says its parent, a spawned one's the tree.
   const turns = useRef(new Map<string, Turn>());
+  const parentOf = useMemo(
+    () => (agent: string) => subParent(agent) ?? (subs?.get(agent)?.parent || null),
+    [subs],
+  );
   const rows = useMemo(() => {
-    const parentOf = (agent: string) => subParent(agent) ?? (subs?.get(agent)?.parent || null);
     const out: Row[] = buildTurns(withNotes(messages, notes), isMessage, turns.current, parentOf);
-    turns.current = new Map(out.filter(isTurn).map((t) => [t.id, t]));
-    // Rows that come in one go (a thread opened, an older page) were there
-    // all along: only a row that comes after rises in (kit/motion.tsx).
-    const fresh = out.map((r) => `msg:${rowKey(r)}`).filter((k) => !hasArrived(k));
+    const map = turns.current;
+    map.clear();
+    const fresh: string[] = [];
+    for (const r of out) {
+      if (isTurn(r)) map.set(r.id, r);
+      // Rows that come in one go (a thread opened, an older page) were there
+      // all along: only a row that comes after rises in (kit/motion.tsx).
+      const k = `msg:${rowKey(r)}`;
+      if (!hasArrived(k)) fresh.push(k);
+    }
     if (fresh.length > 3) {
       settle(fresh);
       quiet(300);
     }
     return out;
-  }, [messages, notes, subs]);
+  }, [messages, notes, parentOf]);
   // What the parents asked of their spawned subagents, for their folded line.
   const tasks = useMemo(() => subTasks(messages, (name) => subs?.get(name)?.native === false), [messages, subs]);
   const lastId = useMemo(() => lastTurnId(rows), [rows]);
