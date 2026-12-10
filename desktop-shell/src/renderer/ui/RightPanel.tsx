@@ -118,20 +118,27 @@ function FileSection({
     if (focus) ref.current?.scrollIntoView({ block: "start" });
   }, [focus]);
   return (
-    <div ref={ref} className="file border-hairline border-b last:border-b-0">
-      <div className="file-head group/head sticky top-0 z-10 flex h-9 items-center bg-background pr-2 transition-colors hover:bg-[color-mix(in_srgb,var(--hover),var(--background))]">
+    <div ref={ref} className="file mb-2.5 overflow-hidden rounded-(--radius-card) border border-hairline bg-surface-1/50 shadow-card last:mb-0">
+      <div
+        className={cn(
+          "file-head group/head sticky top-0 z-10 flex h-9 items-center bg-surface-1 pr-1.5 transition-colors hover:bg-surface-2/80",
+          open && "border-hairline border-b",
+        )}
+      >
         <button
           type="button"
-          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           aria-expanded={open}
           onClick={onToggle}
         >
-          <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")} />
+          <ChevronRight className={cn("size-3 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")} />
           <FileText className="size-3.5 shrink-0 text-info-foreground" />
           <PathTail path={f.path} className="file-path flex-1 text-xs" />
           <FileLang path={f.path} />
-          <span className="del font-mono text-diff-deletion-foreground text-xs tabular-nums">−{f.removed}</span>
-          <span className="add font-mono text-diff-addition-foreground text-xs tabular-nums">+{f.added}</span>
+          <span className="flex shrink-0 items-center gap-1 font-mono text-2xs tabular-nums">
+            <span className="del text-diff-deletion-foreground">−{f.removed}</span>
+            <span className="add text-diff-addition-foreground">+{f.added}</span>
+          </span>
         </button>
         {onRevert !== null && (
           <Button
@@ -148,10 +155,10 @@ function FileSection({
   );
 }
 
-// The language of a changed file, in faint mono.
+// The language of a changed file, in a subtle pill.
 function FileLang({ path }: { path: string }) {
   const lang = langOf(path);
-  return lang === null ? null : <span className="file-lang font-mono text-3xs text-faint">{langName(lang)}</span>;
+  return lang === null ? null : <span className="file-lang shrink-0 rounded bg-hover px-1 py-0.5 font-mono text-3xs text-faint leading-none">{langName(lang)}</span>;
 }
 
 function Changes({
@@ -211,7 +218,7 @@ function Changes({
         </div>
       </PanelBar>
       <SplitAllowed.Provider value={wide}>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
           {files?.length === 0 && (
             <EmptyState icon={FileDiff} title="No changes yet." hint="Files an agent edits show here with their diff." className="py-16" />
           )}

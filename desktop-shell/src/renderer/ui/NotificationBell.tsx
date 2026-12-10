@@ -96,7 +96,7 @@ export function NotificationBell({ onSettings, side = "top" }: { onSettings: () 
           aria-label={label}
           title={label}
           aria-expanded={open}
-          className="notification-bell relative"
+          className="notification-bell relative rounded-(--radius-control)"
           onClick={() => setOpen((o) => !o)}
         >
           {prefs.notifications ? <Bell weight={open ? "fill" : "regular"} /> : <BellSlash />}

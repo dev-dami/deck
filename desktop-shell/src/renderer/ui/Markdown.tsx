@@ -3,8 +3,8 @@ import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Check, Copy } from "./icons";
 import { CodeBlock } from "./Syntax";
 
-// A fenced block as a card: the code, and in its corner the language and a
-// copy button that shows on hover.
+// A fenced block as a framed card: compact header strip with language and
+// copy button, hairline divider, and syntax-coloured code body.
 const CodeCard = memo(function CodeCard({ text, lang }: { text: string; lang: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -13,27 +13,26 @@ const CodeCard = memo(function CodeCard({ text, lang }: { text: string; lang: st
     return () => clearTimeout(t);
   }, [copied]);
   return (
-    <div className="md-code group/code relative">
+    <div className="md-code group/code overflow-hidden rounded-(--radius-card) border border-hairline bg-code">
+      <div className="md-code-head flex h-8 items-center justify-between gap-2 border-hairline border-b bg-surface-1/70 px-3">
+        <span className="min-w-0 truncate font-mono text-2xs text-faint">{lang || "code"}</span>
+        <button
+          type="button"
+          className="inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-(--radius-control) px-2 font-sans text-2xs text-muted-foreground outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={copied ? "Copied" : "Copy code"}
+          title="Copy"
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(text)
+              .then(() => setCopied(true))
+              .catch(() => {});
+          }}
+        >
+          {copied ? <Check className="size-3 text-success-foreground" weight="bold" /> : <Copy className="size-3" />}
+          <span>{copied ? "Copied" : "Copy"}</span>
+        </button>
+      </div>
       <CodeBlock text={text} lang={lang} />
-      {lang !== "" && (
-        <span className="pointer-events-none absolute top-2.5 right-3.5 font-mono text-3xs text-faint transition-opacity group-focus-within/code:opacity-0 group-hover/code:opacity-0">
-          {lang}
-        </span>
-      )}
-      <button
-        type="button"
-        className="absolute top-1.5 right-1.5 grid size-7 cursor-pointer place-items-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-hover/code:opacity-100"
-        aria-label={copied ? "Copied" : "Copy code"}
-        title="Copy"
-        onClick={() => {
-          void navigator.clipboard
-            .writeText(text)
-            .then(() => setCopied(true))
-            .catch(() => {});
-        }}
-      >
-        {copied ? <Check className="size-3.5" weight="bold" /> : <Copy className="size-3.5" />}
-      </button>
     </div>
   );
 });

@@ -77,12 +77,12 @@ export function ProfilesEditor({ kinds, theme }: { kinds: readonly string[]; the
             />
           )}
           {profiles.length > 0 && (
-            <ul aria-label="Profiles" className="flex flex-col py-1">
+            <ul aria-label="Profiles" className="flex flex-col gap-0.5 px-2 py-1.5">
               {profiles.map((p) => (
                 <li key={`${p.scope}:${p.name}`}>
                   <button
                     type="button"
-                    className="profile -mx-2 flex h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-(--radius-control) px-2 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+                    className="profile flex h-11 w-full cursor-pointer items-center gap-3 rounded-(--radius-control) px-2.5 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
                     data-profile={p.name}
                     aria-label={`Edit ${p.name}`}
                     onClick={() => setEditing({ p, isNew: false })}
@@ -101,7 +101,7 @@ export function ProfilesEditor({ kinds, theme }: { kinds: readonly string[]; the
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3.5">
             <Button variant="outline" size="sm" disabled={!canSave || kinds.length === 0} onClick={start}>
               New profile
             </Button>

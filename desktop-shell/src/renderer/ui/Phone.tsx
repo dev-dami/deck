@@ -110,7 +110,7 @@ export function PhonePage({ bridge, folder }: { bridge: DeckBridge; folder: stri
   return (
     <>
       <Section title="Link a phone">
-        <div className="flex flex-col gap-3 py-4 @md:flex-row @md:items-center @md:gap-8">
+        <div className="flex flex-col gap-3 px-4 py-4 @md:flex-row @md:items-center @md:gap-8">
           <div className="flex min-w-0 flex-1">
             <div className="min-w-0 space-y-0.5">
               <h3 className="flex items-center gap-2 font-medium text-sm">
@@ -177,7 +177,7 @@ export function PhonePage({ bridge, folder }: { bridge: DeckBridge; folder: stri
 
       {visible !== null && (
         <Section title="Scan with the Deck phone app">
-          <div className="flex flex-col items-center gap-6 py-5 @md:flex-row @md:items-start">
+          <div className="flex flex-col items-center gap-6 px-4 py-5 @md:flex-row @md:items-start">
             {/* Scanners need dark modules on a light field whatever the theme:
                 the code sits on white, framed like a card held up to the phone. */}
             <Card as="span" className="shrink-0 animate-enter bg-white p-3 ring-black/10">
@@ -215,7 +215,7 @@ export function PhonePage({ bridge, folder }: { bridge: DeckBridge; folder: stri
         <Section title="Paired phones">
           {phone.devices.length === 0 && <Row title="No phones yet" description="Phones you pair appear here." />}
           {phone.devices.map((d) => (
-            <div key={d.id} className="flex items-center gap-3 py-3">
+            <div key={d.id} className="flex items-center gap-3 px-4 py-3.5">
               <Smartphone aria-hidden className="size-4 shrink-0 text-faint" />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-medium text-sm">{d.name === "" ? "Unnamed phone" : d.name}</span>

@@ -450,7 +450,7 @@ const HistoryCard = memo(function HistoryCard({
           onBlur={() => onHover(null)}
         >
           {n.kind === "file" ? (
-            <span className="hist-text flex min-w-0 items-baseline font-mono text-code">
+            <span className="hist-text flex min-w-0 items-baseline font-mono text-(length:--text-code)">
               <span className="truncate text-faint">{n.meta}</span>
               <span className="shrink-0 text-foreground">{n.title}</span>
             </span>

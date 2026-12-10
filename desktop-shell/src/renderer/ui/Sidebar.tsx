@@ -116,7 +116,7 @@ const NO_KINDS: string[] = [];
 
 function HeaderButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <Button variant="ghost-muted" size="icon-sm" aria-label={label} title={label} onClick={onClick}>
+    <Button variant="ghost-muted" size="icon-sm" className="rounded-(--radius-control)" aria-label={label} title={label} onClick={onClick}>
       {children}
     </Button>
   );
@@ -291,11 +291,13 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
       aria-label={data.inboxCount > 0 ? `Inbox, ${data.inboxCount} waiting` : "Inbox"}
       title="Inbox"
       aria-current={inbox ? "page" : undefined}
-      className={cn("inbox-entry", glyph(inbox), data.inboxCount > 0 && "gap-1 px-1.5")}
+      className={cn("inbox-entry", glyph(inbox), data.inboxCount > 0 && "gap-1.5 px-2")}
       onClick={actions.onInbox}
     >
       <InboxIcon weight={inbox ? "fill" : "regular"} />
-      {data.inboxCount > 0 && <Tick value={data.inboxCount} className="inbox-count font-medium text-2xs text-warning-foreground tabular-nums" />}
+      {data.inboxCount > 0 && (
+        <Tick value={data.inboxCount} className="inbox-count rounded-full bg-warning/15 px-1.5 py-px font-medium text-2xs text-warning-foreground tabular-nums leading-none" />
+      )}
     </button>
   );
   const searchButton = (
@@ -404,11 +406,10 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
           at (18, 19) in the window, so a 36px row centres them. It stays
           36px in a compact window. It holds the few glyphs the sidebar
           keeps at hand; the rest of it is the threads. */}
-      <header className={cn("side-head drag relative flex h-[36px] shrink-0 items-center gap-px pr-1.5", lights ? "pl-[72px]" : "pl-2")}>
-        {/* No mark or name here: the window and the dock already say it is
-            Deck, and beside the threads it read as a second logo. */}
-        <span className="ml-auto flex items-center gap-px">
-          {inboxButton}
+      <header className={cn("side-head drag relative flex h-10 shrink-0 items-center gap-1 border-hairline/70 border-b pr-2", lights ? "pl-[72px]" : "pl-2")}>
+        {!lights && inboxButton}
+        <span className="ml-auto flex items-center gap-0.5">
+          {lights && inboxButton}
           {searchButton}
           <button type="button" aria-label="New thread" title={`New thread (${mod}N)`} className={cn("new-thread", glyph(false))} onClick={actions.onNew}>
             <SquarePen />
@@ -417,13 +418,13 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
         </span>
       </header>
       {settings !== null ? (
-        <div className="relative flex min-h-0 flex-1 flex-col gap-px px-2 pt-1">
+        <div className="side-nav relative flex min-h-0 flex-1 flex-col gap-0.5 px-2 pt-2">
           <button type="button" className={navRow(false)} onClick={() => actions.onSettings(null)}>
             <ArrowLeft />
             Back to threads
           </button>
-          <div className="px-2.5 pt-3 pb-1 font-medium text-2xs text-faint">Settings</div>
-          <ul className="flex flex-col gap-px" aria-label="Settings sections">
+          <div className="px-3 pt-3.5 pb-1 font-semibold text-2xs text-faint tracking-wide">Settings</div>
+          <ul className="flex flex-col gap-0.5" aria-label="Settings sections">
             {SETTINGS_SECTIONS.map((x) => (
               <li key={x.section}>
                 <button
@@ -442,8 +443,8 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
         <>
           {/* The projects' heading, after T3 Code's: the filter, and Add
               project on hover. */}
-          <div className="relative z-10 shrink-0 px-2 pt-1">{filterControl("heading")}</div>
-          <ul ref={scroller} className="sessions relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-0.5 pb-2">
+          <div className="relative z-10 shrink-0 px-2 pt-2 pb-1">{filterControl("heading")}</div>
+          <ul ref={scroller} className="sessions relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-0.5 pb-2.5">
             {grouped
               ? groups.map((g, i) => (
                   <ProjectGroup

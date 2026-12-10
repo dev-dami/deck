@@ -213,7 +213,7 @@ describe("kit polish (card, button, settings)", () => {
     expect(html).not.toContain("text-white");
   });
 
-  test("settings Section and Row use semantic text-sm instead of text-[13px]", () => {
+  test("settings Section and Row render grouped card container with inset padding", () => {
     const html = renderToStaticMarkup(
       createElement(Section, {
         title: "General",
@@ -222,6 +222,10 @@ describe("kit polish (card, button, settings)", () => {
     );
     expect(html).toContain("text-sm");
     expect(html).not.toContain("text-[13px]");
+    expect(html).toContain("rounded-(--radius-card)");
+    expect(html).toContain("divide-y");
+    expect(html).toContain("overflow-hidden");
+    expect(html).toContain("px-4");
   });
 });
 

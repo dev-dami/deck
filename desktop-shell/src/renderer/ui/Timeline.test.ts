@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import { ChangedFilesCard, MessageView, Timeline } from "./Timeline";
+import { Markdown } from "./Markdown";
 
 const roster: AgentLine[] = [{ id: "claude", name: "claude", kind: "claude", role: "Lead", busy: false }];
 
@@ -137,5 +138,41 @@ describe("Timeline container metadata", () => {
     );
     expect(toolHtml).toContain("text-(length:--text-code)");
     expect(toolHtml).not.toMatch(/(?:^|[\s"])text-code(?:[\s"]|$)/);
+  });
+
+  test("Wave 4: fenced code blocks render a compact framed header strip with lang and Copy", () => {
+    const html = renderToStaticMarkup(createElement(Markdown, { text: "```go\nl.fail(addr)\n```" }));
+    expect(html).toContain("md-code");
+    expect(html).toContain("md-code-head");
+    expect(html).toContain("rounded-(--radius-card)");
+    expect(html).toContain(">go<");
+    expect(html).toContain('aria-label="Copy code"');
+    expect(html).toContain(">Copy<");
+  });
+
+  test("Wave 4: WorkFold renders as a tactile pill and AgentMark has a subtle glyph badge", () => {
+    const messages: Message[] = [
+      assistantMsg({
+        id: "m1",
+        parts: [
+          { type: "tool_call", id: "c1", name: "bash", summary: "go test" },
+          { type: "tool_result", tool_call_id: "c1", name: "bash", output: "ok" },
+          { type: "text", text: "Done fixing the limiter." },
+        ],
+      }),
+    ];
+    const html = renderToStaticMarkup(
+      createElement(Timeline, {
+        messages,
+        roster,
+        theme: null,
+        more: false,
+        onOlder: async () => {},
+        changes: null,
+        onOpenDiff: () => {},
+      }),
+    );
+    expect(html).toMatch(/class="[^"]*worked[^"]*rounded-full[^"]*border-hairline/);
+    expect(html).toMatch(/class="[^"]*msg-mark[^"]*rounded-\(--control-radius\)/);
   });
 });

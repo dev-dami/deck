@@ -12,6 +12,7 @@ import {
   Copy,
   CornerDownRight,
   Eye,
+  FileDiff,
   FilePen,
   FileText,
   FilmStrip,
@@ -550,28 +551,34 @@ function BriefMessage({ m, b, roster, theme, actions }: { m: Message; b: Brief; 
   );
 }
 
-// The agent's glyph, set in type in its hue. While the agent works, the
+// The agent's glyph in a subtle tinted emblem. While the agent works, the
 // glyph's brightness steps.
 function AgentMark({ mark, working }: { mark: string; working: boolean }) {
   return (
-    <span aria-hidden className={cn("msg-mark min-w-4 shrink-0 font-mono text-(--hue) text-(length:--text-code)", working && "animate-deck-pulse")}>
+    <span
+      aria-hidden
+      className={cn(
+        "msg-mark inline-grid size-5 shrink-0 place-items-center rounded-(--control-radius) bg-[color-mix(in_srgb,var(--hue)_14%,transparent)] font-mono text-(--hue) text-2xs leading-none ring-1 ring-[color-mix(in_srgb,var(--hue)_24%,transparent)]",
+        working && "animate-deck-pulse",
+      )}
+    >
       {mark}
     </span>
   );
 }
 
-// "Worked for 12s · 3 steps ›": a finished reply's work, folded to one line
-// of type.
+// "Worked for 12s · 3 steps ›": a finished reply's work as a calm inline
+// disclosure pill.
 function WorkFold({ work, took, open, onToggle }: { work: Chunk[]; took: string; open: boolean; onToggle: () => void }) {
   const steps = work.filter((c) => c.k !== "text").length;
   return (
     <button
       type="button"
-      className="worked group/worked flex h-6 w-fit cursor-pointer select-none items-center gap-1.5 rounded-md text-muted-foreground text-sm outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-foreground"
+      className="worked group/worked inline-flex h-7 w-fit cursor-pointer select-none items-center gap-1.5 rounded-full border border-hairline bg-surface-1/75 px-2.5 text-muted-foreground text-xs outline-none transition-colors hover:border-hairline-strong hover:bg-surface-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:border-hairline-strong aria-expanded:bg-surface-1 aria-expanded:text-foreground"
       aria-expanded={open}
       onClick={onToggle}
     >
-      <span>{took}</span>
+      <span className="font-medium">{took}</span>
       <span aria-hidden className="text-faint">
         ·
       </span>
@@ -806,13 +813,13 @@ function AgentTurn({
       {/* The agent's glyph and name in its hue: no card, the reply reads
           as prose on the sheet. */}
       <header className="msg-head flex h-6 items-center gap-2">
-        <span className="msg-index inline-flex min-w-0 items-baseline gap-1.5">
+        <span className="msg-index inline-flex min-w-0 items-center gap-2">
           <AgentMark mark={mark} working={running} />
           <span className="msg-who truncate font-semibold text-(--hue) text-sm">{agentName(agent)}</span>
           <AgentRole role={agentRole(agent, roster)} className="text-xs" />
         </span>
         {turnEnd !== null && (
-          <span className={cn("msg-turn-end shrink-0 font-medium text-2xs", TURN_END[turnEnd].tone)} data-turn-end={turnEnd}>
+          <span className={cn("msg-turn-end shrink-0 rounded-full bg-surface-1 px-2 py-0.5 font-medium text-2xs ring-1 ring-hairline", TURN_END[turnEnd].tone)} data-turn-end={turnEnd}>
             {TURN_END[turnEnd].label}
           </span>
         )}
@@ -1110,37 +1117,36 @@ export function ChangedFilesCard({ files, onOpen }: { files: ChangedFile[]; onOp
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
   return (
-    // One of the two boxed things in the timeline (with a tool's output): a
-    // fill and a hairline, nothing more.
-    <Card className="changed-files animate-enter overflow-hidden" data-changed-files="">
-      <div className="flex h-10 items-center gap-3 pr-1.5 pl-3">
+    <Card className="changed-files animate-enter overflow-hidden bg-surface-1/90 shadow-card" data-changed-files="">
+      <div className="flex h-11 items-center gap-2.5 pr-2.5 pl-3">
         <button
           type="button"
-          className="flex min-w-0 cursor-pointer items-baseline gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-(--radius-control) py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
         >
-          <ChevronRight className={cn("size-3 shrink-0 self-center text-faint transition-transform duration-200", open && "rotate-90")} />
-          <span className="font-medium text-foreground text-sm tabular-nums">
+          <ChevronRight className={cn("size-3.5 shrink-0 text-faint transition-transform duration-200", open && "rotate-90")} />
+          <FileDiff aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate font-medium text-foreground text-sm tabular-nums">
             {files.length} changed file{files.length === 1 ? "" : "s"}
           </span>
-          <span className="font-mono text-2xs tabular-nums">
+          <span className="shrink-0 rounded-full bg-hover px-2 py-0.5 font-mono text-2xs tabular-nums">
             <span className="text-diff-addition-foreground">+{added}</span>{" "}
             <span className="text-diff-deletion-foreground">−{removed}</span>
           </span>
-          <span className="text-faint text-xs">{open ? "Hide files" : "Show files"}</span>
+          <span className="shrink-0 text-faint text-xs">{open ? "Hide files" : "Show files"}</span>
         </button>
-        <Button size="sm" variant="ghost-muted" className="ml-auto" aria-label="Open diff" onClick={() => onOpen(files[0]?.path)}>
+        <Button size="xs" variant="outline" className="ml-auto shrink-0" aria-label="Open diff" onClick={() => onOpen(files[0]?.path)}>
           Open diff
         </Button>
       </div>
       <Fold open={open} className="border-hairline border-t">
-        <ul className="flex flex-col gap-px p-1.5">
+        <ul className="flex flex-col gap-0.5 p-1.5">
           {files.map((f) => (
             <li key={f.path}>
               <button
                 type="button"
-                className="flex h-7 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-left text-xs outline-none transition-colors hover:bg-hover focus-visible:bg-selected"
+                className="flex h-7.5 w-full cursor-pointer items-center gap-2.5 rounded-(--radius-control) px-2.5 text-left text-xs outline-none transition-colors hover:bg-hover focus-visible:bg-selected"
                 onClick={() => onOpen(f.path)}
               >
                 <FileText className="size-3.5 shrink-0 text-faint" />

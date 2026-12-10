@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeckClient } from "../client";
 import { cn } from "../lib/cn";
 import { type Command, focusMessage, markMatch, plainSnippet, type MessageHit, type PaletteItem, type PaletteRoom, searchPalette, TEXT_MIN } from "../palette";
+import { Kbd } from "./kit/badge";
 import { useFocusTrap } from "./kit/focus";
 
 export type { Command } from "../palette";
@@ -80,25 +81,25 @@ export function Palette({
   const keyOf = (item: PaletteItem) =>
     item.type === "action" ? item.c.id : item.type === "room" ? `${item.room.project}/${item.room.id}` : `${item.hit.room.project}/${item.hit.message}`;
   return (
-    <div className="overlay scrim fixed inset-0 z-50 flex justify-center px-4 pt-[16vh]" role="presentation" onMouseDown={onClose}>
-      {/* Spotlight: a sheet of thick glass, a big field, and rows whose
-          chosen one is a capsule of the accent. */}
+    <div className="overlay scrim fixed inset-0 z-50 flex justify-center bg-black/30 px-4 pt-[16vh] backdrop-blur-[2px]" role="presentation" onMouseDown={onClose}>
+      {/* Spotlight: an elevated sheet of thick glass, a crisp search bar,
+          and rows with tactile shortcut caps. */}
       <div
         ref={box}
-        className="palette material flex h-fit max-h-[min(60vh,32rem)] w-[640px] max-w-full animate-enter flex-col overflow-hidden rounded-[22px]"
+        className="palette material flex h-fit max-h-[min(60vh,32rem)] w-[640px] max-w-full animate-enter flex-col overflow-hidden rounded-(--panel-radius) ring-1 ring-hairline-strong"
         role="dialog"
         aria-modal="true"
         aria-label="Commands"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-5">
-          <Search weight="bold" className="size-5 shrink-0 text-muted-foreground" />
+        <div className="flex items-center gap-3 px-4">
+          <Search weight="bold" className="size-4.5 shrink-0 text-muted-foreground" />
           <input
             aria-label="Search commands and sessions"
             placeholder="Search threads and messages, or > for commands…"
             value={q}
             autoFocus
-            className="h-14 w-full bg-transparent text-[17px] text-foreground tracking-tight outline-none placeholder:text-faint"
+            className="h-13 w-full bg-transparent text-[16px] text-foreground tracking-tight outline-none placeholder:text-faint"
             onChange={(e) => {
               setQ(e.target.value);
               setPick(0);
@@ -112,8 +113,9 @@ export function Palette({
               e.preventDefault();
             }}
           />
+          <Kbd className="shrink-0 px-1.5 font-mono text-3xs">Esc</Kbd>
         </div>
-        <ul role="listbox" className="overflow-y-auto border-hairline border-t p-2 empty:hidden">
+        <ul role="listbox" className="flex flex-col gap-0.5 overflow-y-auto border-hairline border-t p-2 empty:hidden">
           {shown.map((item, i) => {
             return (
               <li
@@ -121,19 +123,19 @@ export function Palette({
                 role="option"
                 aria-selected={i === pick}
                 data-kind={item.type}
-                className={cn("flex min-h-9 cursor-pointer items-center gap-3 px-3 py-1.5 text-sm", i === pick && "on")}
+                className={cn("flex min-h-9 cursor-pointer items-center gap-3 rounded-(--radius-control) px-3 py-1.5 text-sm transition-colors", i === pick && "on")}
                 onMouseEnter={() => setPick(i)}
                 onClick={() => run(item)}
               >
                 {item.type === "action" ? (
                   <>
                     <span className="min-w-0 flex-1 truncate">{item.c.label}</span>
-                    {item.c.hint !== undefined && <span className="shrink-0 text-2xs text-faint tabular-nums">{item.c.hint}</span>}
+                    {item.c.hint !== undefined && <Kbd className="shrink-0 px-1.5 font-mono text-3xs tabular-nums">{item.c.hint}</Kbd>}
                   </>
                 ) : (
                   <>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate">{(item.type === "room" ? item.room : item.hit.room).title || "Untitled"}</span>
+                      <span className="truncate font-medium">{(item.type === "room" ? item.room : item.hit.room).title || "Untitled"}</span>
                       {item.type === "room" && item.line !== null && <span className="palette-line truncate text-2xs text-faint">{item.line}</span>}
                       {item.type === "hit" && <Snippet text={item.hit.snippet} query={q} />}
                     </span>

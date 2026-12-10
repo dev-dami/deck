@@ -31,7 +31,7 @@ export function LookEditor({ p }: { p: Prefs }) {
   const tokens = useMemo(() => readTokens(), [look]);
   const pick = (a: Partial<Aspects>) => setPrefs(a);
   return (
-    <div className="flex flex-col gap-5 py-4">
+    <div className="flex flex-col gap-5 px-4 py-4">
       <LookPreview look={look} tokens={tokens} sidebar={p.sidebarSide} wallpaper={p.wallpaper} material={p.material} />
       <ThemeGrid look={p} />
       <div className="flex flex-col">

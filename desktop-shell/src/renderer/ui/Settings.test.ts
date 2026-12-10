@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -187,5 +187,49 @@ describe("Wave 2 chrome & navigation UI cohesiveness", () => {
     for (const file of ["ThreadBar.tsx", "ProfilesEditor.tsx", "ProjectGroup.tsx", "EngineStopped.tsx"]) {
       expect(readUi(file), file).toContain("text-(length:--text-code)");
     }
+  });
+
+  test("Wave 4: zero bare text-code remains anywhere in desktop-shell/src/renderer/", () => {
+    const rendererDir = join(UI_DIR, "..");
+    const walk = (dir: string): string[] => {
+      const out: string[] = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walk(full));
+        else if (entry.name.endsWith(".tsx") || (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts"))) out.push(full);
+      }
+      return out;
+    };
+    const bareTextCode = /(?<!-)\btext-code\b/;
+    const hits: string[] = [];
+    for (const file of walk(rendererDir)) {
+      const lines = readFileSync(file, "utf8").split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]!;
+        if (line.trimStart().startsWith("//")) continue;
+        if (bareTextCode.test(line)) hits.push(`${file.slice(rendererDir.length + 1)}:${i + 1}`);
+      }
+    }
+    expect(hits).toEqual([]);
+  });
+
+  test("Wave 4: SidebarFooter, ProjectGroup, RightPanel, Palette, and styles.css elevation hooks", () => {
+    const footerSrc = readUi("SidebarFooter.tsx");
+    expect(footerSrc).toContain("border-t");
+    expect(footerSrc).toContain("rounded-full");
+
+    const groupSrc = readUi("ProjectGroup.tsx");
+    expect(groupSrc).toContain("rounded-full");
+
+    const rightSrc = readUi("RightPanel.tsx");
+    expect(rightSrc).toContain("rounded-(--radius-card)");
+    expect(rightSrc).toContain("border-hairline");
+
+    const paletteSrc = readUi("Palette.tsx");
+    expect(paletteSrc).toContain('from "./kit/badge"');
+    expect(paletteSrc).toContain("<Kbd");
+
+    const css = readFileSync(join(UI_DIR, "../styles.css"), "utf8");
+    expect(css).not.toContain("--sidebar: color-mix(in oklab, var(--canvas) 45%, #000)");
   });
 });

@@ -54,11 +54,14 @@ export function SidebarFooter({
   onDisconnect: () => void;
 }) {
   const Box = bar ? "div" : "footer";
+  const showLinkLabel = !bar && update === null && !(online !== null && onTeam !== null);
+  const footBtn = "rounded-(--radius-control)";
   return (
-    <Box className={cn("relative flex shrink-0 items-center gap-px", bar ? "bar-tools" : "side-foot h-10 px-2")}>
+    <Box className={cn("relative flex shrink-0 items-center", bar ? "bar-tools gap-px" : "side-foot h-11 gap-0.5 border-hairline border-t px-2")}>
       <Button
         variant="ghost-muted"
         size="icon-sm"
+        className={footBtn}
         aria-label="Settings"
         title="Settings"
         aria-pressed={settings !== null}
@@ -66,16 +69,16 @@ export function SidebarFooter({
       >
         <Settings weight={settings !== null ? "fill" : "regular"} />
       </Button>
-      <Button variant="ghost-muted" size="icon-sm" aria-label="Usage" title="Usage" aria-pressed={usage} onClick={onUsage}>
+      <Button variant="ghost-muted" size="icon-sm" className={footBtn} aria-label="Usage" title="Usage" aria-pressed={usage} onClick={onUsage}>
         <BarChart3 weight={usage ? "fill" : "regular"} />
       </Button>
       {onTeam !== null && (
-        <Button variant="ghost-muted" size="icon-sm" aria-label="Team" title="Team" aria-pressed={team} onClick={onTeam}>
+        <Button variant="ghost-muted" size="icon-sm" className={footBtn} aria-label="Team" title="Team" aria-pressed={team} onClick={onTeam}>
           <Users weight={team ? "fill" : "regular"} />
         </Button>
       )}
       <NotificationBell onSettings={() => onSettings("general")} side={bar ? "bottom" : "top"} />
-      <Button variant="ghost-muted" size="icon-sm" aria-label="Close project" title="Close project" onClick={onDisconnect}>
+      <Button variant="ghost-muted" size="icon-sm" className={footBtn} aria-label="Close project" title="Close project" onClick={onDisconnect}>
         <Unplug />
       </Button>
       {update !== null && (
@@ -101,9 +104,19 @@ export function SidebarFooter({
             <span className="tabular-nums">{online}</span>
           </button>
         )}
-        <button type="button" className={cn("link", quiet)} title={`${LINK_LABEL[link]}. Open the connection settings.`} onClick={() => onSettings("connection")}>
+        <button
+          type="button"
+          className={cn(
+            "link",
+            showLinkLabel
+              ? "flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-hover/65 px-2 font-medium text-2xs text-muted-foreground outline-none transition-colors hover:border-hairline-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              : quiet,
+          )}
+          title={`${LINK_LABEL[link]}. Open the connection settings.`}
+          onClick={() => onSettings("connection")}
+        >
           <span aria-hidden className={cn("dot size-1.5 shrink-0 rounded-full", linkDot[link])} />
-          <span className="sr-only">{LINK_LABEL[link]}</span>
+          <span className={showLinkLabel ? undefined : "sr-only"}>{LINK_LABEL[link]}</span>
         </button>
       </span>
     </Box>

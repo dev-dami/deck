@@ -226,10 +226,10 @@ function Appearance({ p }: { p: Prefs }) {
       <Section title="Theme">
         <LookEditor p={p} />
         {p.process !== "none" && <WallpaperPicker />}
-        <div className="flex flex-col gap-0.5 pt-3">
-          <h3 className="text-sm">App icon</h3>
+        <div className="flex flex-col gap-0.5 px-4 py-3.5">
+          <h3 className="font-medium text-foreground text-sm">App icon</h3>
           <p className="text-pretty text-muted-foreground text-xs leading-relaxed">The theme's own, or one you pick.</p>
-          <AppIconPicker className="-mx-3" />
+          <AppIconPicker className="px-0 pt-2 pb-0" />
         </div>
         <Row
           title="Color mode"
@@ -335,12 +335,14 @@ const PREVIEW = [
 function Diffs({ p }: { p: Prefs }) {
   return (
     <Section title="Diffs">
-      <Row
-        title="Diff theme"
-        description="Match app theme takes the window's colours. The others set their own colours for added and removed lines and for code."
-      />
-      <div className="space-y-3 pt-1 pb-4">
-        <div className="-mx-1.5 grid grid-cols-2 gap-1 @lg:grid-cols-3" role="radiogroup" aria-label="Diff theme">
+      <div className="space-y-3 px-4 py-3.5">
+        <div className="space-y-0.5">
+          <h3 className="font-medium text-foreground text-sm">Diff theme</h3>
+          <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
+            Match app theme takes the window's colours. The others set their own colours for added and removed lines and for code.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 @lg:grid-cols-3" role="radiogroup" aria-label="Diff theme">
           {DIFF_THEMES.map((t) => {
             const on = p.diffTheme === t.id;
             return (
@@ -417,7 +419,7 @@ function Agents({ state, p }: { state: AppState; p: Prefs }) {
       <Section title="Agent kinds">
         {kinds.length === 0 && <Row title="No agents" description="This Deck names no agent kinds." />}
         {kinds.map((k) => (
-          <div key={k} className="flex items-start gap-3 py-3">
+          <div key={k} className="flex items-start gap-3 px-4 py-3.5">
             <AgentGlyph kind={k} mark={kindMark(state.theme, k)} className="mt-px text-base" />
             <div className="min-w-0 space-y-0.5">
               <h3 className="font-medium text-sm">{k}</h3>
@@ -436,7 +438,7 @@ function Agents({ state, p }: { state: AppState; p: Prefs }) {
           </div>
         ))}
         {missing.map((a) => (
-          <div key={a.kind} className="flex items-start gap-3 py-3 opacity-60" data-kind={a.kind} data-available="false">
+          <div key={a.kind} className="flex items-start gap-3 px-4 py-3.5 opacity-60" data-kind={a.kind} data-available="false">
             <AgentGlyph kind={a.kind} mark={kindMark(state.theme, a.kind) || a.mark} className="mt-px text-base" />
             <div className="min-w-0 space-y-0.5">
               <h3 className="font-medium text-sm">
@@ -687,13 +689,13 @@ export function SettingsPage({
   const label = SETTINGS_SECTIONS.find((x) => x.section === section)?.label ?? "Settings";
   return (
     <div className="settings flex min-h-0 flex-1 flex-col" data-settings={section}>
-      <header className="topbar drag flex h-13 shrink-0 items-center gap-1.5 px-5 text-sm">
+      <header className="topbar drag flex h-13 shrink-0 items-center gap-1.5 border-hairline/60 border-b px-5 text-sm">
         <span className="text-muted-foreground">Settings</span>
         <ChevronRight aria-hidden className="size-3 text-faint" />
         <h1 className="title font-semibold">{label}</h1>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div key={section} className="mx-auto flex w-full max-w-[42rem] flex-col gap-10 px-6 pt-6 pb-16">
+        <div key={section} className="mx-auto flex w-full max-w-[42rem] flex-col gap-7 px-6 pt-6 pb-16">
           <Head section={section} label={label} />
           {section === "general" && <General p={p} />}
           {section === "appearance" && <Appearance p={p} />}

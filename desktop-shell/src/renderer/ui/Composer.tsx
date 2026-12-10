@@ -469,10 +469,9 @@ export function Composer({
       )}
       <div
         className={cn(
-          // The capsule: regular glass over the timeline. On focus its rim
-          // takes the accent.
+          // Elevated translucent card over the timeline; styles.css handles
+          // its calm rest rim and gentle focus-within accent halo.
           "composer-box relative isolate z-10 rounded-(--radius-card)",
-          "focus-within:[--glass-rim:color-mix(in_srgb,var(--primary)_60%,transparent)]",
           dragging && "[--glass-rim:var(--primary)]",
         )}
         onDragOver={(e) => {
@@ -538,7 +537,7 @@ export function Composer({
         {/* One bar under the text: the room's strip (the mode and the
             agents) leading; the toolbar (the branch and the menu), attach
             and send trailing. */}
-        <div className="composer-bar @container/bar flex items-end gap-2 pr-2 pb-2 pl-2.5">
+        <div className="composer-bar @container/bar flex items-end gap-2 border-hairline/55 border-t px-2.5 pt-1.5 pb-2">
           <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1">
             {strip !== undefined && <div className="composer-strip contents">{strip}</div>}
           </div>
