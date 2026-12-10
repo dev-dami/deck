@@ -85,7 +85,9 @@ describe("Timeline turn_end state rendering", () => {
     );
     expect(html).not.toContain("data-turn-end=");
   });
+});
 
+describe("Timeline container metadata", () => {
   test("exposes data-message-count on the timeline scroll container", () => {
     const messages: Message[] = [
       assistantMsg({ id: "m1", parts: [{ type: "text", text: "One." }] }),
