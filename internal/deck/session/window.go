@@ -63,7 +63,11 @@ type logDisk struct {
 	// from elsewhere): n then stops growing, and only what was read or
 	// written before can leave memory.
 	synced bool
-	fix    *logFix
+	// hasLegacy is true when any entry loaded from disk was rewritten by
+	// canonical (legacy user_text event), so raw-copying the file on Fork
+	// would differ from re-encoding canonicalized entries.
+	hasLegacy bool
+	fix       *logFix
 }
 
 // logFix is what Resume does to an entry as it was stored, for entries

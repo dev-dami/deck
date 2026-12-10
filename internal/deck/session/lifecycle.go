@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"sync"
 	"time"
 
@@ -238,6 +239,36 @@ func (m *Manager) Fork(threadID, entryID string) (ThreadInfo, History, string, e
 	log := t.view()
 	members := append([]*agentState(nil), t.members...)
 	th := store.Thread{ID: store.NewID(), Title: "fork · " + t.title, TitleSrc: titleUser, Dir: t.dir, Mode: string(t.mode)}
+
+	// Raw byte-range copy is valid whenever the source log on disk matches the
+	// thread entry-for-entry with no legacy canonicalization or member remap.
+	canCopy := t.disk.synced && !t.disk.hasLegacy && (t.disk.fix == nil || len(t.disk.fix.remap) == 0)
+	var copyBytes int64
+	var copyMark mark
+	var needMarkScan bool
+	var tail []store.Entry
+	var seed *forkSeed
+	if canCopy && cut > 0 {
+		if cut >= t.disk.n {
+			copyBytes = t.disk.end
+			if cut > t.disk.n {
+				tail = slices.Clone(t.log[t.disk.n-t.base : cut-t.base])
+			}
+		} else {
+			k := sort.Search(len(t.disk.marks), func(j int) bool { return t.disk.marks[j].idx > cut })
+			if k > 0 {
+				copyMark = t.disk.marks[k-1]
+			}
+			if copyMark.idx == cut {
+				copyBytes = copyMark.off
+			} else {
+				needMarkScan = true
+			}
+		}
+		if cut == t.size() {
+			seed = snapshotForkSeedLocked(t, len(tail) > 0)
+		}
+	}
 	t.mu.Unlock()
 	if len(members) == 0 {
 		return ThreadInfo{}, History{}, "", errors.New("session: nothing to fork yet")
@@ -251,6 +282,41 @@ func (m *Manager) Fork(threadID, entryID string) (ThreadInfo, History, string, e
 		mm.ContextTokens, mm.ContextWindow = 0, 0
 		th.Members = append(th.Members, mm)
 	}
+
+	if canCopy && needMarkScan {
+		// Find the exact byte offset of entry cut from its nearest preceding mark (<64 lines).
+		i := copyMark.idx
+		found := false
+		_, _, serr := m.st.ScanEntries(t.id, copyMark.off, copyMark.idx, 1<<62, func(_ store.Entry, next int64) bool {
+			i++
+			if i == cut {
+				copyBytes = next
+				found = true
+				return false
+			}
+			return true
+		})
+		if serr != nil || !found {
+			canCopy = false
+			seed = nil
+		}
+	}
+
+	if canCopy {
+		made, newEnd, err := m.st.CreateCopy(th, t.id, copyBytes, tail)
+		if err != nil {
+			if made.ID != "" {
+				_ = m.st.Delete(made.ID) // half a log
+			}
+			return ThreadInfo{}, History{}, "", err
+		}
+		if seed != nil {
+			seed.end = newEnd
+		}
+		info, hist, err := m.resumeThread(th.ID, seed)
+		return info, hist, text, err
+	}
+
 	var rerr error
 	entries := func(yield func(store.Entry) bool) {
 		rerr = log.each(0, cut, func(_ int, e store.Entry) bool { return yield(e) })

@@ -352,13 +352,40 @@ type Entry struct {
 // of appends costs one write instead of one per event.
 const flushDelay = time.Second
 
+// maxOpenLogs caps how many append log file descriptors a Store keeps open at
+// once so stores with hundreds of threads never hit OS descriptor limits.
+const maxOpenLogs = 64
+
+// logSlot serialises log I/O for one thread and caches its append descriptor.
+// Lock order across Store is strictly: s.mu -> slot.mu -> s.fdMu.
+type logSlot struct {
+	mu   sync.Mutex
+	path string
+
+	// Guarded by s.fdMu while !inUse, and exclusively by the holder of mu while inUse.
+	f          *os.File
+	size       int64
+	endsWithNL bool
+
+	// LRU list state guarded by s.fdMu.
+	open       bool
+	inUse      bool
+	prev, next *logSlot
+}
+
 // Store is a directory of threads. It is safe for concurrent use.
 type Store struct {
 	dir string
 
 	mu      sync.Mutex // guards threads, locks, the flush state and every write to index.json
 	threads map[string]*Thread
-	locks   map[string]*sync.Mutex // per-thread lock serialising log appends
+	locks   map[string]*logSlot // per-thread lock and cached append descriptor
+
+	fdMu     sync.Mutex // leaf lock guarding the open-log LRU cache
+	fdHead   *logSlot
+	fdTail   *logSlot
+	fdCount  int
+	fdClosed bool
 
 	// Writes held back until the next flush (see flushDelay).
 	dirty      map[string]bool // threads whose .meta.json lags behind memory
@@ -458,7 +485,7 @@ func New(dir string) (*Store, error) {
 	s := &Store{
 		dir:     dir,
 		threads: make(map[string]*Thread),
-		locks:   make(map[string]*sync.Mutex),
+		locks:   make(map[string]*logSlot),
 		dirty:   make(map[string]bool),
 		delay:   flushDelay,
 	}
@@ -565,11 +592,12 @@ func (s *Store) CreateFrom(t Thread, entries iter.Seq[Entry]) (Thread, error) {
 		return Thread{}, err
 	}
 	s.mu.Lock()
-	tl := s.threadLockLocked(t.ID)
+	tl := s.threadSlotLocked(t.ID)
 	s.mu.Unlock()
-	tl.Lock()
-	defer tl.Unlock()
-	f, err := os.OpenFile(s.logPath(t.ID), os.O_APPEND|os.O_WRONLY, 0o600)
+	tl.mu.Lock()
+	defer tl.mu.Unlock()
+	s.closeSlotLocked(tl)
+	f, err := os.OpenFile(tl.path, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return t, fmt.Errorf("store: open log: %w", err)
 	}
@@ -597,6 +625,108 @@ func (s *Store) CreateFrom(t Thread, entries iter.Seq[Entry]) (Thread, error) {
 	return t, nil
 }
 
+// CreateCopy stores a new thread whose log starts with the first copyBytes raw
+// bytes of srcID's log followed by any encoded tail entries. It uses io.CopyN
+// (kernel copy_file_range on Linux) so forking a long log does not decode or
+// re-encode existing lines. On error writing the log, the created thread is
+// returned with the error so the caller can remove it.
+func (s *Store) CreateCopy(t Thread, srcID string, copyBytes int64, tail []Entry) (Thread, int64, error) {
+	s.mu.Lock()
+	_, ok := s.threads[srcID]
+	var srcSlot *logSlot
+	if ok {
+		srcSlot = s.threadSlotLocked(srcID)
+	}
+	s.mu.Unlock()
+	if !ok {
+		return Thread{}, -1, ErrNotFound
+	}
+
+	var tailBuf []byte
+	var bp *[]byte
+	if len(tail) > 0 {
+		bp = getEncodeBuf()
+		defer putEncodeBuf(bp)
+		buf := append((*bp)[:0], '\n')
+		var err error
+		buf, _, err = encodeEntriesInto(buf, tail)
+		*bp = buf
+		if err != nil {
+			return Thread{}, -1, err
+		}
+		if len(buf) > 1 {
+			tailBuf = buf
+		}
+	}
+
+	t, err := s.Create(t)
+	if err != nil {
+		return Thread{}, -1, err
+	}
+
+	s.mu.Lock()
+	dstSlot := s.threadSlotLocked(t.ID)
+	s.mu.Unlock()
+
+	dstSlot.mu.Lock()
+	defer dstSlot.mu.Unlock()
+	s.closeSlotLocked(dstSlot)
+
+	dst, err := os.OpenFile(dstSlot.path, os.O_WRONLY, 0o600)
+	if err != nil {
+		return t, -1, fmt.Errorf("store: open log: %w", err)
+	}
+
+	var end int64
+	needNL := false
+	if copyBytes > 0 {
+		srcSlot.mu.Lock()
+		src, oerr := os.Open(srcSlot.path)
+		if oerr != nil {
+			srcSlot.mu.Unlock()
+			_ = dst.Close()
+			return t, -1, fmt.Errorf("store: open source log: %w", oerr)
+		}
+		copied, cerr := io.CopyN(dst, src, copyBytes)
+		if cerr == nil && copied != copyBytes {
+			cerr = io.ErrUnexpectedEOF
+		}
+		if cerr == nil && len(tailBuf) > 0 {
+			var last [1]byte
+			if _, rerr := src.ReadAt(last[:], copyBytes-1); rerr != nil {
+				cerr = rerr
+			} else if last[0] != '\n' {
+				needNL = true
+			}
+		}
+		_ = src.Close()
+		srcSlot.mu.Unlock()
+		if cerr != nil {
+			_ = dst.Close()
+			return t, -1, fmt.Errorf("store: copy log: %w", cerr)
+		}
+		end = copied
+	}
+
+	if len(tailBuf) > 0 {
+		writeData := tailBuf[1:]
+		if needNL {
+			writeData = tailBuf
+		}
+		n, werr := dst.Write(writeData)
+		if werr != nil {
+			_ = dst.Close()
+			return t, -1, fmt.Errorf("store: write log: %w", werr)
+		}
+		end += int64(n)
+	}
+
+	if cerr := dst.Close(); cerr != nil {
+		return t, -1, fmt.Errorf("store: write log: %w", cerr)
+	}
+	return t, end, nil
+}
+
 // Append writes one plain agent event to the thread's log and bumps its Updated
 // time. It is AppendEntry for an event with no speaker information.
 func (s *Store) Append(threadID string, ev agent.Event) error {
@@ -609,7 +739,10 @@ func (s *Store) Append(threadID string, ev agent.Event) error {
 // that cannot be encoded have their invalid raw JSON removed rather than
 // failing.
 func (s *Store) AppendEntry(threadID string, e Entry) error {
-	return s.AppendEntries(threadID, []Entry{e})
+	var one [1]Entry
+	one[0] = e
+	_, _, err := s.AppendEntriesAt(threadID, one[:])
+	return err
 }
 
 // AppendEntries is AppendEntry for several entries, written to the log in one
@@ -624,8 +757,14 @@ func (s *Store) AppendEntries(threadID string, entries []Entry) error {
 // reader that knows where each entry is can read part of the log back
 // (ScanEntries) instead of keeping it.
 func (s *Store) AppendEntriesAt(threadID string, entries []Entry) (start, end int64, err error) {
-	buf, ended, err := encodeEntries(entries)
-	if err != nil || len(buf) == 0 {
+	bp := getEncodeBuf()
+	defer putEncodeBuf(bp)
+	// Reserve byte 0 so appendSlotAt can prepend '\n' in-place on recovery
+	// from an unterminated log file without reallocating.
+	buf := append((*bp)[:0], '\n')
+	buf, ended, err := encodeEntriesInto(buf, entries)
+	*bp = buf
+	if err != nil || len(buf) <= 1 {
 		return -1, -1, err
 	}
 
@@ -634,12 +773,10 @@ func (s *Store) AppendEntriesAt(threadID string, entries []Entry) (start, end in
 		s.mu.Unlock()
 		return -1, -1, ErrNotFound
 	}
-	tl := s.threadLockLocked(threadID)
+	tl := s.threadSlotLocked(threadID)
 	s.mu.Unlock()
 
-	tl.Lock()
-	start, end, err = appendFileAt(s.logPath(threadID), buf)
-	tl.Unlock()
+	start, end, err = s.appendSlotAt(tl, buf)
 	if err != nil {
 		return -1, -1, err
 	}
@@ -659,34 +796,6 @@ func (s *Store) AppendEntriesAt(threadID string, entries []Entry) (start, end in
 	}
 	s.scheduleLocked()
 	return start, end, nil
-}
-
-// encodeEntries renders the log lines for entries, dropping streaming deltas
-// and the raw lines the log does not keep. ended reports an entry that ends a
-// turn.
-func encodeEntries(entries []Entry) (buf []byte, ended bool, err error) {
-	for _, e := range entries {
-		var end bool
-		if buf, end, err = encodeEntry(buf, e); err != nil {
-			return nil, false, err
-		}
-		ended = ended || end
-	}
-	return buf, ended, nil
-}
-
-// encodeEntry is encodeEntries for one entry, appended to buf.
-func encodeEntry(buf []byte, e Entry) (_ []byte, ended bool, err error) {
-	if e.Delta {
-		return buf, false, nil
-	}
-	e.Event = slim(sanitize(e.Event))
-	line, err := json.Marshal(e)
-	if err != nil {
-		return buf, false, fmt.Errorf("store: encode entry: %w", err)
-	}
-	buf = append(append(buf, line...), '\n')
-	return buf, e.Type == EntryEvent && (e.Kind == agent.KindTurnDone || e.Kind == agent.KindExited), nil
 }
 
 // slim drops the raw protocol line of an event that does not keep it (see
@@ -732,12 +841,14 @@ func (s *Store) Flush() error {
 	return s.flushLocked()
 }
 
-// Close flushes the store. The store stays usable, but from then on every
-// change is written at once instead of being held back.
+// Close flushes the store and releases all cached log file descriptors. The
+// store stays usable, but from then on every change is written at once instead
+// of being held back and descriptors are not kept open between appends.
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closed = true
+	s.closeAllLogsLocked()
 	return s.flushLocked()
 }
 
@@ -780,6 +891,7 @@ func (s *Store) flushLocked() error {
 			first = err
 		}
 	}
+	s.closeIdleLogs()
 	return first
 }
 
@@ -849,14 +961,17 @@ func (s *Store) Meta(id string) (Thread, error) {
 func (s *Store) LogSize(id string) (int64, error) {
 	s.mu.Lock()
 	_, ok := s.threads[id]
-	tl := s.threadLockLocked(id)
+	var tl *logSlot
+	if ok {
+		tl = s.threadSlotLocked(id)
+	}
 	s.mu.Unlock()
 	if !ok {
 		return -1, ErrNotFound
 	}
-	tl.Lock()
-	defer tl.Unlock()
-	fi, err := os.Stat(s.logPath(id))
+	tl.mu.Lock()
+	defer tl.mu.Unlock()
+	fi, err := os.Stat(tl.path)
 	if err != nil {
 		return -1, err
 	}
@@ -882,14 +997,15 @@ func (s *Store) ScanEntries(id string, off int64, n int, full int64, fn func(e E
 	}
 	meta = *cur
 	meta.Members = append([]Member(nil), cur.Members...)
-	tl := s.threadLockLocked(id)
+	tl := s.threadSlotLocked(id)
 	s.mu.Unlock()
 
-	tl.Lock()
-	defer tl.Unlock()
-	f, err := os.Open(s.logPath(id))
+	tl.mu.Lock()
+	defer tl.mu.Unlock()
+	f, err := os.Open(tl.path)
 	if err != nil {
 		if os.IsNotExist(err) {
+			s.closeSlotLocked(tl)
 			if off == 0 {
 				return 0, meta, nil // no log yet: an empty one
 			}
@@ -905,7 +1021,10 @@ func (s *Store) ScanEntries(id string, off int64, n int, full int64, fn func(e E
 	}
 
 	end = off
-	r := bufio.NewReaderSize(f, 64<<10)
+	r := getScanReader(f)
+	defer putScanReader(r)
+	intern := make(map[string]string, 32)
+	var scratch []byte
 	var long []byte // a line longer than r's buffer
 	for {
 		line, err := r.ReadSlice('\n')
@@ -922,8 +1041,12 @@ func (s *Store) ScanEntries(id string, off int64, n int, full int64, fn func(e E
 		trimmed := bytes.TrimSpace(line)
 		decoded := false
 		if len(trimmed) > 0 {
+			mode := decodeHead
+			if start >= full {
+				mode = decodeFull
+			}
 			var e Entry
-			if e, decoded = decodeEntry(trimmed, start >= full); decoded {
+			if e, decoded = decodeEntryWithScratch(trimmed, mode, intern, &scratch); decoded {
 				if e.ID == "" {
 					e.ID = "e" + strconv.Itoa(n)
 				}
@@ -936,7 +1059,7 @@ func (s *Store) ScanEntries(id string, off int64, n int, full int64, fn func(e E
 		if err == io.EOF {
 			// A last line with no newline is unfinished unless it is a
 			// whole entry (cut just before its newline): the next append
-			// starts a line of its own after it (appendFileAt).
+			// starts a line of its own after it (appendSlotAt).
 			if len(trimmed) > 0 && !decoded {
 				end = -1
 			}
@@ -947,6 +1070,106 @@ func (s *Store) ScanEntries(id string, off int64, n int, full int64, fn func(e E
 		}
 	}
 	return end, meta, nil
+}
+
+// ScanIndex scans a thread's log from the start for resuming.
+func (s *Store) ScanIndex(id string, fullFn func(size int64) int64, fn func(e Entry, start, next int64, whole bool) bool) (end, size int64, meta Thread, err error) {
+	return s.ScanIndexFrom(id, 0, 0, fullFn, fn)
+}
+
+// ScanIndexFrom scans a thread's log from byte offset off (with entry index
+// starting at n) for resuming or incremental indexing. fullFn receives the
+// log's byte size (from the open file) and returns the byte offset from which
+// entries must be decoded whole. Lines starting before that offset are decoded
+// with only the fields needed to build a session index.
+func (s *Store) ScanIndexFrom(id string, off int64, n int, fullFn func(size int64) int64, fn func(e Entry, start, next int64, whole bool) bool) (end, size int64, meta Thread, err error) {
+	s.mu.Lock()
+	cur, ok := s.threads[id]
+	if !ok {
+		s.mu.Unlock()
+		return -1, 0, Thread{}, ErrNotFound
+	}
+	meta = *cur
+	meta.Members = append([]Member(nil), cur.Members...)
+	tl := s.threadSlotLocked(id)
+	s.mu.Unlock()
+
+	tl.mu.Lock()
+	defer tl.mu.Unlock()
+	f, err := os.Open(tl.path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			s.closeSlotLocked(tl)
+			if off == 0 {
+				return 0, 0, meta, nil
+			}
+			return -1, 0, meta, nil
+		}
+		return -1, 0, meta, err
+	}
+	defer f.Close()
+
+	if fi, serr := f.Stat(); serr == nil {
+		size = fi.Size()
+	}
+	if off > 0 {
+		if _, err := f.Seek(off, io.SeekStart); err != nil {
+			return -1, size, meta, err
+		}
+	}
+	var full int64
+	if fullFn != nil {
+		full = fullFn(size)
+	}
+
+	end = off
+	r := getScanReader(f)
+	defer putScanReader(r)
+	intern := make(map[string]string, 32)
+	var scratch []byte
+	var long []byte
+	for {
+		line, err := r.ReadSlice('\n')
+		if err == bufio.ErrBufferFull {
+			long = append(long[:0], line...)
+			for err == bufio.ErrBufferFull {
+				line, err = r.ReadSlice('\n')
+				long = append(long, line...)
+			}
+			line = long
+		}
+		start := end
+		end += int64(len(line))
+		trimmed := bytes.TrimSpace(line)
+		decoded := false
+		if len(trimmed) > 0 {
+			whole := start >= full
+			mode := decodeIndex
+			if whole {
+				mode = decodeFull
+			}
+			var e Entry
+			if e, decoded = decodeEntryWithScratch(trimmed, mode, intern, &scratch); decoded {
+				if e.ID == "" {
+					e.ID = "e" + strconv.Itoa(n)
+				}
+				n++
+				if !fn(e, start, end, whole) {
+					return end, size, meta, nil
+				}
+			}
+		}
+		if err == io.EOF {
+			if len(trimmed) > 0 && !decoded {
+				end = -1
+			}
+			break
+		}
+		if err != nil {
+			return -1, size, meta, err
+		}
+	}
+	return end, size, meta, nil
 }
 
 // decodeEntry decodes one log line, whole or (whole false) as an entryHead.
@@ -1009,13 +1232,145 @@ func (h entryHead) entry() Entry {
 	}
 }
 
-func (s *Store) threadLockLocked(id string) *sync.Mutex {
+func (s *Store) threadSlotLocked(id string) *logSlot {
 	l, ok := s.locks[id]
 	if !ok {
-		l = &sync.Mutex{}
+		l = &logSlot{path: s.logPath(id), size: -1}
 		s.locks[id] = l
 	}
 	return l
+}
+
+// openFDCount reports how many log descriptors are currently cached open.
+func (s *Store) openFDCount() int {
+	s.fdMu.Lock()
+	defer s.fdMu.Unlock()
+	return s.fdCount
+}
+
+func (s *Store) linkFDHeadLocked(sl *logSlot) {
+	sl.prev = nil
+	sl.next = s.fdHead
+	if s.fdHead != nil {
+		s.fdHead.prev = sl
+	} else {
+		s.fdTail = sl
+	}
+	s.fdHead = sl
+	sl.open = true
+	s.fdCount++
+}
+
+func (s *Store) unlinkFDLocked(sl *logSlot) {
+	if !sl.open {
+		return
+	}
+	if sl.prev != nil {
+		sl.prev.next = sl.next
+	} else {
+		s.fdHead = sl.next
+	}
+	if sl.next != nil {
+		sl.next.prev = sl.prev
+	} else {
+		s.fdTail = sl.prev
+	}
+	sl.prev = nil
+	sl.next = nil
+	sl.open = false
+	s.fdCount--
+}
+
+func (s *Store) moveFDHeadLocked(sl *logSlot) {
+	if !sl.open || s.fdHead == sl {
+		return
+	}
+	if sl.prev != nil {
+		sl.prev.next = sl.next
+	}
+	if sl.next != nil {
+		sl.next.prev = sl.prev
+	} else {
+		s.fdTail = sl.prev
+	}
+	sl.prev = nil
+	sl.next = s.fdHead
+	if s.fdHead != nil {
+		s.fdHead.prev = sl
+	} else {
+		s.fdTail = sl
+	}
+	s.fdHead = sl
+}
+
+// closeSlotLocked closes any cached descriptor on sl. Caller holds sl.mu.
+func (s *Store) closeSlotLocked(sl *logSlot) {
+	s.fdMu.Lock()
+	f := sl.f
+	sl.f = nil
+	sl.size = -1
+	sl.endsWithNL = false
+	s.unlinkFDLocked(sl)
+	s.fdMu.Unlock()
+	if f != nil {
+		_ = f.Close()
+	}
+}
+
+// closeIdleLogs closes all cached log descriptors that are not mid-write.
+func (s *Store) closeIdleLogs() {
+	s.fdMu.Lock()
+	var toClose []*os.File
+	for sl := s.fdHead; sl != nil; {
+		next := sl.next
+		if !sl.inUse {
+			s.unlinkFDLocked(sl)
+			if sl.f != nil {
+				toClose = append(toClose, sl.f)
+				sl.f = nil
+			}
+			sl.size = -1
+			sl.endsWithNL = false
+		}
+		sl = next
+	}
+	s.fdMu.Unlock()
+	for _, f := range toClose {
+		_ = f.Close()
+	}
+}
+
+// closeAllLogsLocked marks the FD cache closed and closes every open log
+// descriptor, waiting for any in-flight writer to finish. Caller holds s.mu.
+func (s *Store) closeAllLogsLocked() {
+	s.fdMu.Lock()
+	s.fdClosed = true
+	var toClose []*os.File
+	var busy []*logSlot
+	for sl := s.fdHead; sl != nil; {
+		next := sl.next
+		if sl.inUse {
+			busy = append(busy, sl)
+		} else {
+			s.unlinkFDLocked(sl)
+			if sl.f != nil {
+				toClose = append(toClose, sl.f)
+				sl.f = nil
+			}
+			sl.size = -1
+			sl.endsWithNL = false
+		}
+		sl = next
+	}
+	s.fdMu.Unlock()
+	for _, f := range toClose {
+		_ = f.Close()
+	}
+	for _, sl := range busy {
+		sl.mu.Lock()
+		s.closeSlotLocked(sl)
+		sl.mu.Unlock()
+	}
 }
 
 func (s *Store) sortedLocked() []Thread {
@@ -1103,23 +1458,26 @@ func (s *Store) Delete(id string) error {
 	if _, ok := s.threads[id]; !ok {
 		return ErrNotFound
 	}
-	tl := s.threadLockLocked(id)
-	tl.Lock()
-	for _, p := range []string{s.logPath(id), s.metaPath(id)} {
+	tl := s.threadSlotLocked(id)
+	tl.mu.Lock()
+	s.closeSlotLocked(tl)
+	for _, p := range []string{s.logPath(id), s.metaPath(id), s.idxPath(id)} {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			tl.Unlock()
+			tl.mu.Unlock()
 			return err
 		}
 	}
-	tl.Unlock()
+	tl.mu.Unlock()
 	delete(s.threads, id)
 	delete(s.dirty, id)
+	delete(s.locks, id)
 	return s.writeIndexLocked()
 }
 
 func (s *Store) indexPath() string         { return filepath.Join(s.dir, "index.json") }
 func (s *Store) logPath(id string) string  { return filepath.Join(s.dir, id+".jsonl") }
 func (s *Store) metaPath(id string) string { return filepath.Join(s.dir, id+".meta.json") }
+func (s *Store) idxPath(id string) string  { return filepath.Join(s.dir, id+".idx") }
 
 func readIndex(path string) ([]Thread, error) {
 	data, err := os.ReadFile(path)
@@ -1195,39 +1553,113 @@ func newerMeta(dir, index string) []Thread {
 	return threads
 }
 
-// appendFileAt appends the log lines in data to the file at path and returns
-// the file's size before and after them. When the file does not end in a
-// newline (a write was cut short), data goes on a line of its own: glued to
-// the cut line it would make both unreadable. The newline sits between start
-// and the first line, where a reader skips it as a blank line.
-func appendFileAt(path string, data []byte) (start, end int64, err error) {
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600)
+// appendSlotAt appends the log lines in buf[1:] (buf[0] is a reserved '\n'
+// prefix) to sl's log file using a bounded LRU open-FD cache. It returns the
+// file's size before and after the write. When the file does not end in a
+// newline (a write was cut short, or an external writer appended without one),
+// buf[0] is included so the new lines start on a line of their own.
+func (s *Store) appendSlotAt(sl *logSlot, buf []byte) (start, end int64, err error) {
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+
+	s.fdMu.Lock()
+	sl.inUse = true
+	f := sl.f
+	knownSize := sl.size
+	endsWithNL := sl.endsWithNL
+	if sl.open {
+		s.moveFDHeadLocked(sl)
+	}
+	s.fdMu.Unlock()
+
+	if f == nil {
+		f, err = os.OpenFile(sl.path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			s.fdMu.Lock()
+			sl.inUse = false
+			s.fdMu.Unlock()
+			return -1, -1, fmt.Errorf("store: open log: %w", err)
+		}
+		knownSize = -1
+		endsWithNL = false
+	}
+
+	writeData := buf[1:]
+	if start, err = f.Seek(0, io.SeekEnd); err == nil {
+		if start != knownSize || !endsWithNL {
+			if start > 0 {
+				var last [1]byte
+				if _, rerr := f.ReadAt(last[:], start-1); rerr != nil {
+					err = rerr
+				} else if last[0] != '\n' {
+					writeData = buf
+				}
+			}
+		}
+	}
+	var n int
+	if err == nil {
+		n, err = f.Write(writeData)
+	}
+
+	var toClose []*os.File
 	if err != nil {
-		return -1, -1, fmt.Errorf("store: open log: %w", err)
+		toClose = append(toClose, f)
+		f = nil
+		knownSize = -1
+		endsWithNL = false
+	} else {
+		end = start + int64(n)
+		knownSize = end
+		endsWithNL = true
 	}
-	fail := func(err error) (int64, int64, error) {
-		f.Close()
-		return -1, -1, fmt.Errorf("store: write log: %w", err)
-	}
-	if start, err = f.Seek(0, io.SeekEnd); err != nil {
-		return fail(err)
-	}
-	if start > 0 {
-		last := make([]byte, 1)
-		if _, err := f.ReadAt(last, start-1); err != nil {
-			return fail(err)
+
+	s.fdMu.Lock()
+	sl.inUse = false
+	if f != nil {
+		if s.fdClosed {
+			toClose = append(toClose, f)
+			sl.f = nil
+			sl.size = -1
+			sl.endsWithNL = false
+			s.unlinkFDLocked(sl)
+		} else {
+			sl.f = f
+			sl.size = knownSize
+			sl.endsWithNL = endsWithNL
+			if !sl.open {
+				s.linkFDHeadLocked(sl)
+			}
+			for s.fdCount > maxOpenLogs {
+				var victim *logSlot
+				for cur := s.fdTail; cur != nil; cur = cur.prev {
+					if !cur.inUse && cur != sl {
+						victim = cur
+						break
+					}
+				}
+				if victim == nil {
+					break
+				}
+				s.unlinkFDLocked(victim)
+				if victim.f != nil {
+					toClose = append(toClose, victim.f)
+					victim.f = nil
+				}
+				victim.size = -1
+				victim.endsWithNL = false
+			}
 		}
-		if last[0] != '\n' {
-			data = append([]byte{'\n'}, data...)
-		}
+	} else {
+		sl.f = nil
+		sl.size = -1
+		sl.endsWithNL = false
+		s.unlinkFDLocked(sl)
 	}
-	if _, err := f.Write(data); err != nil {
-		return fail(err)
-	}
-	// An append-mode write leaves the offset at the end of the file.
-	end, err = f.Seek(0, io.SeekCurrent)
-	if cerr := f.Close(); err == nil {
-		err = cerr
+	s.fdMu.Unlock()
+
+	for _, cf := range toClose {
+		_ = cf.Close()
 	}
 	if err != nil {
 		return -1, -1, fmt.Errorf("store: write log: %w", err)
