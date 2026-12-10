@@ -45,8 +45,10 @@ import { Badge } from "./kit/badge";
 import { Button } from "./kit/button";
 import { PathTail } from "./kit/path";
 import { CARD } from "./kit/card";
-import { Confirm, Dialog, fieldClass } from "./kit/dialog";
+import { Confirm, Dialog } from "./kit/dialog";
 import { EmptyState } from "./kit/empty";
+import { Input, Select, Textarea } from "./kit/field";
+import { PanelBar, SectionHeading } from "./kit/panel";
 
 // The Work tab of a room: its worktrees (the branches its agents, or the
 // room itself, work on apart from the shared tree) and its named capsules
@@ -85,11 +87,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 function Section({ title, count, action, children }: { title: string; count: number; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2" aria-label={title}>
-      <div className="flex min-h-6 items-center gap-2 px-1">
-        <h3 className="font-medium text-muted-foreground text-xs">{title}</h3>
-        <span className="text-2xs text-faint tabular-nums">{count}</span>
-        <div className="ml-auto flex items-center gap-1">{action}</div>
-      </div>
+      <SectionHeading as="h3" meta={count} right={action} className="min-h-6 px-1">
+        {title}
+      </SectionHeading>
       {children}
     </section>
   );
@@ -382,7 +382,7 @@ function CapsuleRow({ c, onOpen }: { c: Capsule; onOpen: () => void }) {
     <li className={cn(CARD, "capsule-row")} data-capsule={c.name} data-state={c.state}>
       <button
         type="button"
-        className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full cursor-pointer items-center gap-2 rounded-(--radius-card) px-3 py-2.5 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
         onClick={onOpen}
       >
         <Package className="size-3.5 shrink-0 text-info-foreground" />
@@ -504,7 +504,7 @@ function CapsuleDetail({
   };
   return (
     <section className="capsule-detail flex min-h-0 flex-1 flex-col" aria-label={`Capsule ${c.name}`}>
-      <div className="flex h-10 shrink-0 items-center gap-2 border-hairline border-b px-2">
+      <PanelBar className="justify-start px-2.5">
         <Button variant="ghost-muted" size="icon-xs" aria-label="Back to the work" onClick={onBack}>
           <ArrowLeft />
         </Button>
@@ -513,7 +513,7 @@ function CapsuleDetail({
           {c.name} <span className="text-faint">v{c.versions.length}</span>
         </span>
         <Badge variant={c.state === "landed" ? "success" : "muted"}>{c.state}</Badge>
-      </div>
+      </PanelBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-3 px-3.5 py-3">
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-2xs">
@@ -571,8 +571,8 @@ function CapsuleDetail({
               </Button>
             )}
             <span className="ml-auto flex items-center gap-1">
-              <select
-                className={cn(fieldClass, "h-6 w-auto py-0 text-2xs")}
+              <Select
+                className="h-6 w-auto text-2xs"
                 aria-label="Hand to agent"
                 value={handTo}
                 onChange={(e) => setHandTo(e.target.value)}
@@ -583,7 +583,7 @@ function CapsuleDetail({
                     {a.name || a.id}
                   </option>
                 ))}
-              </select>
+              </Select>
               <Button
                 variant="outline"
                 size="icon-xs"
@@ -597,7 +597,7 @@ function CapsuleDetail({
           </div>
           <div className="flex flex-col gap-1.5">
             {c.comments.map((cm, i) => (
-              <p key={i} className="capsule-comment rounded-lg bg-hover px-2.5 py-1.5 text-xs">
+              <p key={i} className="capsule-comment rounded-(--radius-control) bg-hover px-2.5 py-1.5 text-xs">
                 <span className="font-medium">{cm.by}</span>
                 {cm.path !== "" ? <span className="font-mono text-faint"> {cm.path}</span> : null}: {cm.text}
               </p>
@@ -610,7 +610,7 @@ function CapsuleDetail({
                 void act("review", { text: comment }, "Comment added.").then(() => setComment(""));
               }}
             >
-              <input className={cn(fieldClass, "h-7 py-0 text-xs")} placeholder="Review comment" aria-label="Review comment" value={comment} onChange={(e) => setComment(e.target.value)} />
+              <Input className="h-7 py-0 text-xs" placeholder="Review comment" aria-label="Review comment" value={comment} onChange={(e) => setComment(e.target.value)} />
               <Button variant="ghost-muted" size="xs" aria-label="Tests pass" onClick={() => void act("review", { tests: "pass" }, "Marked: tests pass.")}>
                 <Check /> Pass
               </Button>
@@ -724,7 +724,7 @@ export function WorkPanel({
   const caps = work?.capsules ?? [];
   return (
     <section aria-label="Work" className="work-panel flex min-h-0 flex-1 flex-col">
-      <div className="panel-tools flex h-10 shrink-0 items-center gap-2 border-hairline border-b px-3.5 text-xs">
+      <PanelBar className="justify-start">
         <span className="font-medium text-foreground">Work</span>
         <span className="text-faint">{work === null ? "Loading…" : `${plural(trees.length, "worktree")} · ${plural(caps.length, "capsule")}`}</span>
         <div className="ml-auto flex items-center gap-0.5">
@@ -749,7 +749,7 @@ export function WorkPanel({
             <RefreshCw />
           </Button>
         </div>
-      </div>
+      </PanelBar>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-3 py-3">
         <Section title="Worktrees" count={trees.length}>
           {trees.length === 0 ? (
@@ -880,8 +880,8 @@ function NewTree({ onClose, onMake }: { onClose: () => void; onMake: (name: stri
         </>
       }
     >
-      <input className={fieldClass} placeholder="Name, e.g. store-refactor" aria-label="Worktree name" value={name} onChange={(e) => setName(e.target.value)} />
-      <input className={fieldClass} placeholder="Start from (branch or commit; your HEAD if empty)" aria-label="Base" value={base} onChange={(e) => setBase(e.target.value)} />
+      <Input placeholder="Name, e.g. store-refactor" aria-label="Worktree name" value={name} onChange={(e) => setName(e.target.value)} />
+      <Input placeholder="Start from (branch or commit; your HEAD if empty)" aria-label="Base" value={base} onChange={(e) => setBase(e.target.value)} />
       {err !== null && (
         <p role="alert" className="text-destructive-foreground text-xs">
           {err}
@@ -929,14 +929,14 @@ function SpawnInTree({
         </>
       }
     >
-      <select className={fieldClass} aria-label="Agent" value={kind} onChange={(e) => setKind(e.target.value)}>
+      <Select aria-label="Agent" value={kind} onChange={(e) => setKind(e.target.value)}>
         {kinds.map((k) => (
           <option key={k} value={k}>
             {k}
           </option>
         ))}
-      </select>
-      <textarea className={cn(fieldClass, "min-h-24")} placeholder="What should it do?" aria-label="Brief" value={brief} onChange={(e) => setBrief(e.target.value)} />
+      </Select>
+      <Textarea className="min-h-24" placeholder="What should it do?" aria-label="Brief" value={brief} onChange={(e) => setBrief(e.target.value)} />
       {err !== null && (
         <p role="alert" className="text-destructive-foreground text-xs">
           {err}

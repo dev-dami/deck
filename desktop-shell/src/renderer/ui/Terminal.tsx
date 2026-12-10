@@ -36,15 +36,66 @@ function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-// The terminal's colours from the window's theme tokens.
-function themeNow(): ITheme {
-  const light = document.documentElement.getAttribute("data-mode") === "light";
+let colorProbe: CanvasRenderingContext2D | null = null;
+
+// Resolves any CSS colour (oklch, color-mix, hex, rgb) to an xterm-safe rgba()
+// string. xterm's parser rejects translucent non-rgba() formats, so selection
+// colours pass through a 1x1 canvas probe when available.
+function toRgba(css: string, alpha?: number): string | null {
+  const s = css.trim();
+  if (s === "") return null;
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
+  if (hex !== null) {
+    const h = hex[1]!;
+    const r = Number.parseInt(h.length === 3 ? h[0]! + h[0]! : h.slice(0, 2), 16);
+    const g = Number.parseInt(h.length === 3 ? h[1]! + h[1]! : h.slice(2, 4), 16);
+    const b = Number.parseInt(h.length === 3 ? h[2]! + h[2]! : h.slice(4, 6), 16);
+    return alpha === undefined ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*([0-9.]+))?\s*\)$/.exec(s);
+  if (rgb !== null) {
+    const a = alpha ?? (rgb[4] === undefined ? 1 : Number(rgb[4]));
+    return `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${a})`;
+  }
+  if (typeof document === "undefined") return null;
+  try {
+    colorProbe ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (colorProbe === null) return null;
+    colorProbe.clearRect(0, 0, 1, 1);
+    colorProbe.fillStyle = "rgba(0, 0, 0, 0)";
+    colorProbe.fillStyle = s;
+    colorProbe.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = colorProbe.getImageData(0, 0, 1, 1).data;
+    if ((a ?? 0) === 0) return null;
+    const outAlpha = alpha ?? Number(((a ?? 255) / 255).toFixed(2));
+    return `rgba(${r ?? 0}, ${g ?? 0}, ${b ?? 0}, ${outAlpha})`;
+  } catch {
+    return null;
+  }
+}
+
+// The terminal's colours from the window's theme tokens, with safe fallbacks.
+export function terminalTheme(
+  read: (name: string) => string = cssVar,
+  light: boolean = typeof document !== "undefined" && document.documentElement.getAttribute("data-mode") === "light",
+): ITheme {
+  const accent = read("--primary") || read("--foreground");
+  const selectionAlpha = light ? 0.2 : 0.28;
+  const selection =
+    toRgba(read("--ring")) ??
+    toRgba(accent, selectionAlpha) ??
+    toRgba(read("--selected")) ??
+    (light ? "rgba(37, 63, 99, 0.2)" : "rgba(180, 203, 255, 0.25)");
   return {
-    background: cssVar("--background") || (light ? "#fcfcfc" : "#0a0a0a"),
-    foreground: cssVar("--foreground") || (light ? "#27272a" : "#ededed"),
-    cursor: light ? "#26384e" : "#b4cbff",
-    selectionBackground: light ? "rgba(37,63,99,0.2)" : "rgba(180,203,255,0.25)",
+    background: read("--background") || (light ? "#fcfcfc" : "#0a0a0a"),
+    foreground: read("--foreground") || (light ? "#27272a" : "#ededed"),
+    cursor: accent || (light ? "#26384e" : "#b4cbff"),
+    selectionBackground: selection,
   };
+}
+
+function themeNow(): ITheme {
+  return terminalTheme();
 }
 
 const MONO = 'ui-monospace, "SF Mono", SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace';

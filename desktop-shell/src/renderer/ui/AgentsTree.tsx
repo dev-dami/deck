@@ -10,7 +10,9 @@ import { cn } from "../lib/cn";
 import type { ProjectApi } from "../project";
 import { formatDuration } from "../work";
 import { AgentRole } from "./AgentRole";
+import { Card } from "./kit/card";
 import { EmptyState } from "./kit/empty";
+import { SectionHeading } from "./kit/panel";
 import { PathTail } from "./kit/path";
 
 // The Agents tab of a room, after the terminal UI's Agents pane: the agents
@@ -132,11 +134,16 @@ export function AgentsTree({ crew, at, theme, roster = [] }: { crew: Crew | null
       ) : crew.agents.length === 0 ? (
         <EmptyState icon={Network} title="No agents yet." hint="Send a message to start one." />
       ) : (
-        <ul className="crew card divide-y divide-hairline overflow-hidden rounded-xl bg-surface-1 ring-1 ring-hairline">
-          {crew.agents.map((a) => (
-            <AgentRow key={a.name} a={a} running={running(a.name)} theme={theme} now={at} role={agentRole(a.name, roster, [a])} />
-          ))}
-        </ul>
+        <>
+          <SectionHeading as="h3" meta={crew.agents.length} className="px-1">
+            Agents
+          </SectionHeading>
+          <Card as="ul" className="crew divide-y divide-hairline overflow-hidden">
+            {crew.agents.map((a) => (
+              <AgentRow key={a.name} a={a} running={running(a.name)} theme={theme} now={at} role={agentRole(a.name, roster, [a])} />
+            ))}
+          </Card>
+        </>
       )}
     </section>
   );

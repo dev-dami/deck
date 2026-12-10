@@ -49,6 +49,7 @@ import { Button } from "./kit/button";
 import { PathTail } from "./kit/path";
 import { Confirm } from "./kit/dialog";
 import { EmptyState } from "./kit/empty";
+import { PanelBar } from "./kit/panel";
 import { WorkGraph } from "./graph/WorkGraph";
 
 // The side panel's views, each a pane of the room's layout (layout/):
@@ -70,8 +71,8 @@ export const TAB_ICONS: Record<Panel, IconType> = {
   preview: MonitorPlay,
 };
 
-function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="empty text-balance px-8 py-16 text-center text-faint text-sm">{children}</p>;
+function Empty({ icon, title, children }: { icon: IconType; title: string; children: string }) {
+  return <EmptyState icon={icon} title={title} hint={children} className="py-16" />;
 }
 
 // How long the Undo of a revert stays.
@@ -176,7 +177,7 @@ function Changes({
   const allClosed = files !== null && files.length > 0 && files.every((f) => closed[f.path] === true);
   return (
     <section aria-label="Changes" className="flex min-h-0 flex-1 flex-col">
-      <div className="panel-tools flex h-10 shrink-0 items-center gap-2 border-hairline border-b px-3.5 text-xs">
+      <PanelBar className="justify-start">
         <span className="font-medium text-foreground">All changes</span>
         {files !== null && files.length > 0 && (
           <span className="font-mono tabular-nums">
@@ -208,7 +209,7 @@ function Changes({
             <RefreshCw />
           </Button>
         </div>
-      </div>
+      </PanelBar>
       <SplitAllowed.Provider value={wide}>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {files?.length === 0 && (
@@ -343,12 +344,16 @@ export function PanelPane({
       {panel === "preview" ? (
         // A dev server belongs to the project, not to one thread.
         c.project === undefined ? (
-          <Empty>The preview shows for a project on this computer.</Empty>
+          <Empty icon={MonitorPlay} title="Preview unavailable">
+            The preview shows for a project on this computer.
+          </Empty>
         ) : (
           <PreviewPanel key={open?.id ?? ""} api={c.project} bridge={bridge} />
         )
       ) : open === undefined ? (
-        <Empty>Open a thread to see its changes, tasks and agents.</Empty>
+        <Empty icon={FileDiff} title="No thread open">
+          Open a thread to see its changes, tasks and agents.
+        </Empty>
       ) : panel === "changes" ? (
         <Changes files={files} focus={focus} wide={wide} onRefresh={onRefresh} revert={revertWith(c, projectKey, open.id, onRefresh)} />
       ) : panel === "graph" ? (
@@ -403,7 +408,9 @@ export function PanelPane({
         <BrowserPanel key={open.id} c={c} bridge={bridge} sid={open.id} roster={state.roster[open.id] ?? NO_ROSTER} theme={state.theme} onError={onError} />
       ) : panel === "artifacts" ? (
         !serves(c, "Artifacts") ? (
-          <Empty>This Deck version does not support artifacts. Update its engine to view them.</Empty>
+          <Empty icon={Package} title="Artifacts unavailable">
+            This Deck version does not support artifacts. Update its engine to view them.
+          </Empty>
         ) : (
           <ArtifactPanel key={open.id} c={c} bridge={bridge} sid={open.id} onError={onError} onInfo={onInfo} />
         )
@@ -411,7 +418,9 @@ export function PanelPane({
         <RoomHighlights key={open.id} c={c} sid={open.id} projectKey={projectKey} approvals={state.approvals.filter((a) => a.session_id === open.id)} onOpenTasks={() => onPanel("tasks")} />
       ) : panel === "work" ? (
         c.project === undefined || !serves(c, "Work") ? (
-          <Empty>Worktrees and capsules show for a project on this computer.</Empty>
+          <Empty icon={GitBranch} title="Work unavailable">
+            Worktrees and capsules show for a project on this computer.
+          </Empty>
         ) : (
           <WorkPanel
             key={open.id}
@@ -425,7 +434,9 @@ export function PanelPane({
         )
       ) : panel === "agents" ? (
         c.project === undefined ? (
-          <Empty>The agents tree shows for a project on this computer.</Empty>
+          <Empty icon={Network} title="Agents unavailable">
+            The agents tree shows for a project on this computer.
+          </Empty>
         ) : (
           <AgentsTree crew={crew} at={crewAt} theme={state.theme} roster={state.roster[open.id]} />
         )

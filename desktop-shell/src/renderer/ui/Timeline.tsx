@@ -62,7 +62,7 @@ import {
 import { agentColour, agentKind, agentRole, agentTint } from "../agents";
 import { firstLine, foldsBody, type Handoff, type HandoffState, handoffOf, subTasks } from "@web/handoff";
 import { type Brief, briefOf } from "@web/subthreads";
-import { CARD } from "./kit/card";
+import { CARD, Card } from "./kit/card";
 import type { RoomNotice } from "../attention";
 import { type AgentNode, subStanding } from "../crew";
 import { askOf, type FileAsk } from "../fileWork";
@@ -185,7 +185,7 @@ function ToolOutput({ output }: { output: string }) {
   const cut = !all && capped.cut;
   return (
     <div className="mt-1 mb-2 ml-6 overflow-hidden rounded-lg bg-surface-1">
-      <pre className="tool-output max-h-72 overflow-auto px-3.5 py-2.5 font-mono text-code text-foreground/85">{cut ? capped.text : output}</pre>
+      <pre className="tool-output max-h-72 overflow-auto px-3.5 py-2.5 font-mono text-(length:--text-code) text-foreground/85">{cut ? capped.text : output}</pre>
       {cut && (
         <button
           type="button"
@@ -244,7 +244,7 @@ function WorkRow({ c, running }: { c: Chunk; running: boolean }) {
   const opens = output !== "" || diff !== "";
   return (
     <details className={cn("fold tool group/fold", failed && "failed")}>
-      <summary className={cn(WORK_ROW, "font-mono text-code")}>
+      <summary className={cn(WORK_ROW, "font-mono text-(length:--text-code)")}>
         <Icon className={cn("size-3.5 shrink-0", failed ? "text-destructive-foreground" : "text-faint")} />
         {command ? (
           <>
@@ -325,19 +325,19 @@ function ImagePart({ c, chip }: { c: ImageChunk; chip: ReactElement }) {
       <figure className="image-figure flex w-fit flex-col gap-1">
         <button
           type="button"
-          className="image-part w-fit cursor-zoom-in rounded-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="image-part w-fit cursor-zoom-in rounded-(--radius-card) outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={`Open ${c.name}`}
           title={c.name}
           onClick={() => setBig(true)}
         >
-          <img src={url} alt={c.label ?? c.name} className="block max-h-60 max-w-[240px] rounded-[14px] ring-1 ring-hairline" />
+          <img src={url} alt={c.label ?? c.name} className="block max-h-60 max-w-[240px] rounded-(--radius-card) ring-1 ring-hairline" />
         </button>
         {c.label !== undefined && <figcaption className="image-label max-w-[240px] truncate px-1 text-muted-foreground text-xs">{c.label}</figcaption>}
       </figure>
       {big &&
         createPortal(
           <Dialog title={c.label ?? c.name} onClose={() => setBig(false)} className="image-lightbox w-auto max-w-[min(90vw,1200px)]">
-            <img src={url} alt={c.name} className="mb-3 max-h-[70vh] max-w-full rounded-[12px] ring-1 ring-hairline object-contain" />
+            <img src={url} alt={c.name} className="mb-3 max-h-[70vh] max-w-full rounded-(--radius-card) ring-1 ring-hairline object-contain" />
           </Dialog>,
           document.body,
         )}
@@ -554,7 +554,7 @@ function BriefMessage({ m, b, roster, theme, actions }: { m: Message; b: Brief; 
 // glyph's brightness steps.
 function AgentMark({ mark, working }: { mark: string; working: boolean }) {
   return (
-    <span aria-hidden className={cn("msg-mark min-w-4 shrink-0 font-mono text-(--hue) text-[12.5px]", working && "animate-deck-pulse")}>
+    <span aria-hidden className={cn("msg-mark min-w-4 shrink-0 font-mono text-(--hue) text-(length:--text-code)", working && "animate-deck-pulse")}>
       {mark}
     </span>
   );
@@ -648,7 +648,7 @@ const ActionsRow = memo(function ActionsRow({ g, running, mark }: { g: ActionGro
         {live ? (
           <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-(--hue)" weight="bold" />
         ) : (
-          <span aria-hidden className="w-3.5 shrink-0 text-center font-mono text-(--hue) text-[12px]">
+          <span aria-hidden className="w-3.5 shrink-0 text-center font-mono text-(--hue) text-xs">
             {mark}
           </span>
         )}
@@ -660,7 +660,7 @@ const ActionsRow = memo(function ActionsRow({ g, running, mark }: { g: ActionGro
           <Tick value={s.actions} /> action{s.actions === 1 ? "" : "s"}
         </span>
         {cur !== null && CurIcon !== null ? (
-          <span className="actions-now flex min-w-0 items-center gap-1.5 font-mono text-code">
+          <span className="actions-now flex min-w-0 items-center gap-1.5 font-mono text-(length:--text-code)">
             <CurIcon aria-hidden className="size-3.5 shrink-0 text-faint" />
             <span className="shimmer min-w-0 truncate text-foreground/80">{cur.call?.summary || toolName(cur)}</span>
           </span>
@@ -808,7 +808,7 @@ function AgentTurn({
       <header className="msg-head flex h-6 items-center gap-2">
         <span className="msg-index inline-flex min-w-0 items-baseline gap-1.5">
           <AgentMark mark={mark} working={running} />
-          <span className="msg-who truncate font-semibold text-(--hue) text-[13px]">{agentName(agent)}</span>
+          <span className="msg-who truncate font-semibold text-(--hue) text-sm">{agentName(agent)}</span>
           <AgentRole role={agentRole(agent, roster)} className="text-xs" />
         </span>
         {turnEnd !== null && (
@@ -946,11 +946,11 @@ function SubTurn({
         {running ? (
           <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-(--hue)" weight="bold" />
         ) : (
-          <span aria-hidden className={cn("w-3.5 shrink-0 text-center font-mono text-(--hue) text-[12px]", "opacity-60")}>
+          <span aria-hidden className={cn("w-3.5 shrink-0 text-center font-mono text-(--hue) text-xs", "opacity-60")}>
             {mark}
           </span>
         )}
-        <span className="sub-who shrink-0 font-medium font-mono text-(--hue) text-[13px]">{agentName(name)}</span>
+        <span className="sub-who shrink-0 font-medium font-mono text-(--hue) text-sm">{agentName(name)}</span>
         {spawned && <span className="sub-kind shrink-0 text-faint text-xs">{kind}</span>}
         {line !== "" && (
           <span className="sub-task min-w-0 shrink truncate text-muted-foreground" title={line}>
@@ -964,7 +964,7 @@ function SubTurn({
           <Tick value={s.actions} /> action{s.actions === 1 ? "" : "s"}
         </span>
         {cur !== null && CurIcon !== null && (
-          <span className="sub-now flex min-w-0 items-center gap-1.5 font-mono text-code">
+          <span className="sub-now flex min-w-0 items-center gap-1.5 font-mono text-(length:--text-code)">
             <CurIcon aria-hidden className="size-3.5 shrink-0 text-faint" />
             <span className="shimmer min-w-0 truncate text-foreground/80">{cur.call?.summary || toolName(cur)}</span>
           </span>
@@ -1096,7 +1096,7 @@ function AskRow({ m, ask, roster, theme }: { m: Message; ask: FileAsk; roster: A
 function PathName({ path }: { path: string }) {
   const cut = path.lastIndexOf("/") + 1;
   return (
-    <span className="min-w-0 flex-1 truncate font-mono text-code">
+    <span className="min-w-0 flex-1 truncate font-mono text-(length:--text-code)">
       <span className="text-faint">{path.slice(0, cut)}</span>
       <span className="text-foreground">{path.slice(cut)}</span>
     </span>
@@ -1112,7 +1112,7 @@ export function ChangedFilesCard({ files, onOpen }: { files: ChangedFile[]; onOp
   return (
     // One of the two boxed things in the timeline (with a tool's output): a
     // fill and a hairline, nothing more.
-    <div className="changed-files card animate-enter overflow-hidden rounded-xl bg-surface-1 ring-1 ring-hairline" data-changed-files="">
+    <Card className="changed-files animate-enter overflow-hidden" data-changed-files="">
       <div className="flex h-10 items-center gap-3 pr-1.5 pl-3">
         <button
           type="button"
@@ -1152,7 +1152,7 @@ export function ChangedFilesCard({ files, onOpen }: { files: ChangedFile[]; onOp
           ))}
         </ul>
       </Fold>
-    </div>
+    </Card>
   );
 }
 
@@ -1240,7 +1240,7 @@ function EmptyRoom({ roster, theme }: { roster: AgentLine[]; theme: Theme | null
         <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
           {roster.map((l) => (
             <span key={l.id} className="inline-flex items-baseline gap-1.5" style={hue(agentColour(l.id, l.kind, tintOf(l.color)))}>
-              <span aria-hidden className="font-mono text-(--hue) text-[12.5px]">
+              <span aria-hidden className="font-mono text-(--hue) text-(length:--text-code)">
                 {kindMark(theme, l.kind) || "●"}
               </span>
               <span className="text-(--hue)">{agentName(l.name)}</span>

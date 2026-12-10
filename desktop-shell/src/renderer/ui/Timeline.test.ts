@@ -2,7 +2,7 @@ import type { AgentLine, Message } from "@web/protocol";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { MessageView, Timeline } from "./Timeline";
+import { ChangedFilesCard, MessageView, Timeline } from "./Timeline";
 
 const roster: AgentLine[] = [{ id: "claude", name: "claude", kind: "claude", role: "Lead", busy: false }];
 
@@ -105,5 +105,37 @@ describe("Timeline container metadata", () => {
       }),
     );
     expect(html).toContain('data-message-count="2"');
+  });
+
+  test("ChangedFilesCard uses kit Card primitive and MessageView avoids arbitrary text sizes", () => {
+    const cardHtml = renderToStaticMarkup(
+      createElement(ChangedFilesCard, {
+        files: [{ path: "src/app.ts", added: 4, removed: 1, diff: "@@ -1 +1 @@\n-a\n+b\n" }],
+        onOpen: () => {},
+      }),
+    );
+    expect(cardHtml).toContain('data-slot="card"');
+    expect(cardHtml).toContain("changed-files");
+    expect(cardHtml).toContain("card");
+    expect(cardHtml).toContain("rounded-(--radius-card)");
+
+    const msgHtml = renderToStaticMarkup(createElement(MessageView, { m: assistantMsg(), roster, theme: null }));
+    expect(msgHtml).not.toContain("text-[13px]");
+    expect(msgHtml).not.toContain("text-[12.5px]");
+    expect(msgHtml).not.toContain("text-[12px]");
+    expect(msgHtml).not.toMatch(/(?:^|[\s"])text-code(?:[\s"]|$)/);
+
+    const toolHtml = renderToStaticMarkup(
+      createElement(MessageView, {
+        m: assistantMsg({
+          finished: false,
+          parts: [{ type: "tool_call", id: "c1", name: "bash", summary: "go test ./..." }],
+        }),
+        roster,
+        theme: null,
+      }),
+    );
+    expect(toolHtml).toContain("text-(length:--text-code)");
+    expect(toolHtml).not.toMatch(/(?:^|[\s"])text-code(?:[\s"]|$)/);
   });
 });
