@@ -118,7 +118,7 @@ function FileSection({
     if (focus) ref.current?.scrollIntoView({ block: "start" });
   }, [focus]);
   return (
-    <div ref={ref} className="file mb-2.5 overflow-hidden rounded-(--radius-card) border border-hairline bg-surface-1/50 shadow-card last:mb-0">
+    <div ref={ref} className="file mb-2.5 overflow-clip rounded-(--radius-card) border border-hairline bg-surface-1/50 shadow-card last:mb-0">
       <div
         className={cn(
           "file-head group/head sticky top-0 z-10 flex h-9 items-center bg-surface-1 pr-1.5 transition-colors hover:bg-surface-2/80",

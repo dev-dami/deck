@@ -78,7 +78,10 @@ describe("ArtifactPanel", () => {
     );
     expect(html).toContain('data-artifact="a1"');
     expect(html).toContain('data-slot="panel-bar"');
-    expect(html).toContain("h-10");
+    expect(html).toContain("h-auto");
+    expect(html).toContain("min-h-10");
+    expect(html).toContain("flex-wrap");
+    expect(html).toContain("py-1.5");
     expect(html).toContain("border-b");
     expect(html).toContain("px-3.5");
 

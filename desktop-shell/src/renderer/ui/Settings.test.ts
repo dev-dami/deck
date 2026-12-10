@@ -232,4 +232,21 @@ describe("Wave 2 chrome & navigation UI cohesiveness", () => {
     const css = readFileSync(join(UI_DIR, "../styles.css"), "utf8");
     expect(css).not.toContain("--sidebar: color-mix(in oklab, var(--canvas) 45%, #000)");
   });
+
+  test("PR #111 review fixes: sticky diff overflow-clip, narrow sidebar chip, lanes GAP, layout picker wrap", () => {
+    const rightSrc = readUi("RightPanel.tsx");
+    expect(rightSrc).toMatch(/className="file [^"]*overflow-clip/);
+    expect(rightSrc).not.toMatch(/className="file [^"]*overflow-hidden/);
+
+    const footerSrc = readUi("SidebarFooter.tsx");
+    expect(footerSrc).toMatch(/showLinkLabel\s*\?\s*"flex h-6 min-w-0/);
+    expect(footerSrc).toMatch(/showLinkLabel\s*\?\s*"truncate"\s*:\s*"sr-only"/);
+
+    const lanesSrc = readUi("Lanes.tsx");
+    expect(lanesSrc).toContain("const GAP = 4;");
+    expect(lanesSrc).toContain("gap-1");
+
+    const layoutSrc = readUi("LayoutPicker.tsx");
+    expect(layoutSrc).toMatch(/className="flex flex-wrap gap-2" role="radiogroup"/);
+  });
 });

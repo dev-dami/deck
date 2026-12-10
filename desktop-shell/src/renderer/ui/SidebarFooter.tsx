@@ -91,7 +91,7 @@ export function SidebarFooter({
           Update ready · Restart
         </button>
       )}
-      <span className={cn("flex shrink-0 items-center gap-1", update === null && !bar ? "ml-auto" : "ml-1")}>
+      <span className={cn("flex items-center gap-1", showLinkLabel ? "min-w-0" : "shrink-0", update === null && !bar ? "ml-auto" : "ml-1")}>
         {online !== null && onTeam !== null && (
           <button
             type="button"
@@ -109,14 +109,14 @@ export function SidebarFooter({
           className={cn(
             "link",
             showLinkLabel
-              ? "flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-hover/65 px-2 font-medium text-2xs text-muted-foreground outline-none transition-colors hover:border-hairline-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              ? "flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-hover/65 px-2 font-medium text-2xs text-muted-foreground outline-none transition-colors hover:border-hairline-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               : quiet,
           )}
           title={`${LINK_LABEL[link]}. Open the connection settings.`}
           onClick={() => onSettings("connection")}
         >
           <span aria-hidden className={cn("dot size-1.5 shrink-0 rounded-full", linkDot[link])} />
-          <span className={showLinkLabel ? undefined : "sr-only"}>{LINK_LABEL[link]}</span>
+          <span className={showLinkLabel ? "truncate" : "sr-only"}>{LINK_LABEL[link]}</span>
         </button>
       </span>
     </Box>

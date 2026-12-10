@@ -117,7 +117,7 @@ function Group({ label, hint, children }: { label: string; hint: string; childre
         <h3 className="font-medium text-foreground text-sm">{label}</h3>
         <p className="text-2xs text-faint">{hint}</p>
       </div>
-      <div className="flex gap-2" role="radiogroup" aria-label={label}>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
         {children}
       </div>
     </div>

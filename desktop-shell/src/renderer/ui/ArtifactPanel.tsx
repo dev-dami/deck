@@ -267,12 +267,12 @@ export function ArtifactPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-artifact={summary.id}>
-      <PanelBar className="gap-1.5">
-        <div className="flex min-w-0 items-center gap-1.5">
+      <PanelBar className="h-auto min-h-10 flex-wrap gap-1.5 py-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           {list.length > 1 ? (
             <Select
               aria-label="Artifact"
-              className="h-7 w-auto max-w-[10rem] truncate text-xs"
+              className="h-7 w-auto min-w-0 max-w-[10rem] truncate text-xs"
               value={summary.id}
               onChange={(e) => selectArtifact(c, sid, e.target.value)}
             >
@@ -287,7 +287,7 @@ export function ArtifactPanel({
           )}
           <Select
             aria-label="Revision"
-            className="h-7 w-auto max-w-[9rem] text-xs"
+            className="h-7 w-auto min-w-0 max-w-[9rem] text-xs"
             value={revision}
             onChange={(e) => setPinned(Number(e.target.value) === current ? null : Number(e.target.value))}
           >
@@ -304,7 +304,7 @@ export function ArtifactPanel({
             </Button>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
           <Button size="xs" variant="ghost-muted" disabled={files === null} onClick={download}>
             Download source
           </Button>

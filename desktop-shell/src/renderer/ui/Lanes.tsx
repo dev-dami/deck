@@ -43,7 +43,7 @@ const DOT: Partial<Record<Lane["status"], string>> = {
 // The strip keeps to one line and folds lanes into "+N"; it wraps only for
 // lanes that never fold (pinnedLane), and then it grows in the flow.
 const LINES = 1;
-const GAP = 2;
+const GAP = 4;
 // The width of a chip not measured yet, and of "+N".
 const GUESS = 100;
 const MORE = 36;

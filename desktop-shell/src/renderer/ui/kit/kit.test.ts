@@ -194,6 +194,93 @@ describe("kit/segmented", () => {
     expect(html).toContain('disabled=""');
     expect(html).toContain("disabled:opacity-50");
   });
+
+  test("applies roving tabIndex and handles ArrowLeft, ArrowRight, Home, End keyboard navigation", () => {
+    const html = renderToStaticMarkup(
+      createElement(Segmented<"preview" | "source" | "errors">, {
+        label: "Artifact view",
+        role: "tablist",
+        value: "source",
+        onChange: () => {},
+        options: [
+          { value: "preview", label: "Preview" },
+          { value: "source", label: "Source" },
+          { value: "errors", label: "Errors (1)" },
+        ],
+      }),
+    );
+    const buttons = [...html.matchAll(/<button[^>]*>/g)].map((m) => m[0]);
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toContain('tabindex="-1"');
+    expect(buttons[1]).toContain('tabindex="0"');
+    expect(buttons[2]).toContain('tabindex="-1"');
+
+    // Interactive onKeyDown verification: wraps, skips disabled options, moves focus,
+    // and leaves Enter/Space unhandled for native button activation.
+    const selected: string[] = [];
+    const focused: number[] = [];
+    const stubButtons = [0, 1, 2, 3].map((idx) => ({
+      focus: () => focused.push(idx),
+    }));
+    const tree = Segmented<"a" | "b" | "c" | "d">({
+      label: "Modes",
+      role: "tablist",
+      value: "a",
+      onChange: (v) => selected.push(v),
+      options: [
+        { value: "a", label: "A" },
+        { value: "b", label: "B", disabled: true },
+        { value: "c", label: "C" },
+        { value: "d", label: "D" },
+      ],
+    });
+    const children = tree.props.children as Array<{
+      props: {
+        tabIndex?: number;
+        onKeyDown?: (e: {
+          key: string;
+          preventDefault: () => void;
+          currentTarget: { parentElement: { children: Array<{ focus: () => void }> } };
+        }) => void;
+      };
+    }>;
+    expect(children.map((c) => c.props.tabIndex)).toEqual([0, -1, -1, -1]);
+
+    const fire = (index: number, key: string) => {
+      let prevented = false;
+      children[index]?.props.onKeyDown?.({
+        key,
+        preventDefault: () => {
+          prevented = true;
+        },
+        currentTarget: { parentElement: { children: stubButtons } },
+      });
+      return prevented;
+    };
+
+    // ArrowRight from index 0 skips disabled index 1 -> index 2 ("c")
+    expect(fire(0, "ArrowRight")).toBe(true);
+    expect(selected.at(-1)).toBe("c");
+    expect(focused.at(-1)).toBe(2);
+
+    // ArrowLeft from index 0 wraps to last enabled index 3 ("d")
+    expect(fire(0, "ArrowLeft")).toBe(true);
+    expect(selected.at(-1)).toBe("d");
+    expect(focused.at(-1)).toBe(3);
+
+    // End from index 0 jumps to last enabled index 3 ("d")
+    expect(fire(0, "End")).toBe(true);
+    expect(selected.at(-1)).toBe("d");
+    expect(focused.at(-1)).toBe(3);
+
+    // Home from index 3 jumps to first enabled index 0 ("a")
+    expect(fire(3, "Home")).toBe(true);
+    expect(focused.at(-1)).toBe(0);
+
+    // Enter and Space are preserved for native button activation (not prevented)
+    expect(fire(0, "Enter")).toBe(false);
+    expect(fire(0, " ")).toBe(false);
+  });
 });
 
 describe("kit polish (card, button, settings)", () => {
@@ -247,5 +334,9 @@ describe("styles.css design tokens and square corners", () => {
     expect(css).toMatch(
       /:root:is\(\[data-material="paper"\],\s*\[data-corners="square"\]\)\s+\.seg-track\[data-seg\]::before\s*\{\s*border-radius:\s*var\(--radius-control\);/,
     );
+  });
+
+  test("defines a reduced-motion-safe focus-within treatment for paper composer-box", () => {
+    expect(css).toMatch(/:root\[data-material="paper"\]\s+\.composer-box:focus-within\s*\{[^}]*(outline|border-color):/s);
   });
 });

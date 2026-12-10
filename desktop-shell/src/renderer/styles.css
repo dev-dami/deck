@@ -4005,6 +4005,10 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
     0 0 0 3px color-mix(in srgb, var(--primary) 9%, transparent),
     0 10px 26px -12px rgb(0 0 0 / 0.14);
 }
+:root[data-material="paper"] .composer-box:focus-within {
+  outline: 2px solid var(--foreground);
+  outline-offset: -1px;
+}
 :root:not([data-motion="reduced"]) .composer-box:focus-within {
   translate: 0 -1px;
 }
