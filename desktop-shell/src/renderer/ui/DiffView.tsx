@@ -19,6 +19,7 @@ import { cn } from "../lib/cn";
 import { setPrefs, usePrefs } from "../prefs";
 import { type Span, wordDiff } from "../wordDiff";
 import { Button } from "./kit/button";
+import { Input } from "./kit/field";
 import { SegLine } from "./Syntax";
 
 // What the open room does with a comment on a line of its diff: it goes to
@@ -95,12 +96,12 @@ function CommentInput({ where, onSubmit, onCancel }: { where: string; onSubmit: 
         if (text.trim() !== "") onSubmit(text);
       }}
     >
-      <input
+      <Input
         autoFocus
         aria-label={`Comment on ${where}`}
         placeholder={`Comment on ${where}`}
         value={text}
-        className="h-7 min-w-0 flex-1 rounded-full bg-hover px-3 text-[13px] outline-none ring-1 ring-hairline transition-shadow placeholder:text-faint focus:ring-2 focus:ring-ring"
+        className="h-7 min-w-0 flex-1"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") onCancel();

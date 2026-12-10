@@ -118,7 +118,7 @@ function SubChip({
           <CornerDownRight aria-hidden className="-ml-0.5 size-3 shrink-0 text-faint" />
           <span
             aria-hidden
-            className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-[11px] leading-none", !running && "opacity-40")}
+            className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-2xs leading-none", !running && "opacity-40")}
             style={{ color: colour }}
           >
             {kindMark(theme, lane.agentKind) || "●"}
@@ -235,7 +235,7 @@ function AgentChip({
           {lane.depth > 0 && <CornerDownRight aria-hidden className="-ml-0.5 size-3 shrink-0 text-faint" />}
           <span
             aria-hidden
-            className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-[11px] leading-none", !running && (lane.status === "exited" ? "opacity-30" : "opacity-55"))}
+            className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-2xs leading-none", !running && (lane.status === "exited" ? "opacity-30" : "opacity-55"))}
             style={{ color: colour }}
           >
             {kindMark(theme, lane.agentKind) || "●"}
@@ -448,7 +448,7 @@ export function Lanes({
                 <span className="size-1.5 rounded-full bg-foreground/60" />
               </span>
             ) : (
-              <span aria-hidden className="grid size-3.5 shrink-0 place-items-center font-mono text-[11px] text-faint">
+              <span aria-hidden className="grid size-3.5 shrink-0 place-items-center font-mono text-2xs text-faint">
                 ◇
               </span>
             )}

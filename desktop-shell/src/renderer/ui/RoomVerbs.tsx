@@ -38,7 +38,7 @@ const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.
 
 function Notice({ children, onDismiss }: { children: ReactNode; onDismiss: () => void }) {
   return (
-    <div className="room-notice mb-2 flex items-center gap-2 rounded-lg border border-hairline bg-surface-1 py-1 pr-1 pl-3 text-xs inset-shadow-hl" role="status">
+    <div className="room-notice mb-2 flex items-center gap-2 rounded-(--radius-control) border border-hairline bg-surface-1 py-1 pr-1 pl-3 text-xs inset-shadow-hl" role="status">
       {children}
       <Button variant="ghost-muted" size="icon-xs" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
         <X />

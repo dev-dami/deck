@@ -1,13 +1,14 @@
 import type { Session, Theme } from "@web/protocol";
 import type { AppState } from "@web/state";
 import { kindColour, kindMark } from "@web/theme";
-import { ArrowUp, Loader2 } from "./icons";
+import { ArrowUp, Loader2, MessageCircleQuestion } from "./icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeckClient } from "../client";
 import { cn } from "../lib/cn";
 import type { ProjectApi } from "../project";
 import { findSide, sideDigest, sideMessage, sideQuestion, sideTitle } from "../sideChat";
 import { Button } from "./kit/button";
+import { EmptyState } from "./kit/empty";
 import { Glass } from "./Composer";
 import { MessageView } from "./Timeline";
 
@@ -66,7 +67,14 @@ export function SideChat({
   };
 
   if (api === undefined) {
-    return <p className="px-4 py-16 text-center text-faint text-sm">The side chat needs a project on this computer.</p>;
+    return (
+      <EmptyState
+        icon={MessageCircleQuestion}
+        title="Side chat unavailable"
+        hint="The side chat needs a project on this computer."
+        className="py-16"
+      />
+    );
   }
 
   return (
@@ -98,7 +106,7 @@ export function SideChat({
       <div className="p-3 pt-1">
         {/* The room's composer, smaller: a capsule of glass whose rim takes
             the accent on focus. */}
-        <div className="relative isolate rounded-[20px] focus-within:[--glass-rim:color-mix(in_srgb,var(--primary)_60%,transparent)]">
+        <div className="relative isolate rounded-(--radius-card) focus-within:[--glass-rim:color-mix(in_srgb,var(--primary)_60%,transparent)]">
           <Glass className="liquid" />
           <textarea
             aria-label="Side question"

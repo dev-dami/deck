@@ -3,6 +3,7 @@ import { type CSSProperties, useEffect, useState } from "react";
 import type { Plan } from "../plans";
 import { usePrefs } from "../prefs";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 import { Markdown } from "./Markdown";
 
 export interface PlanActions {
@@ -57,14 +58,15 @@ export function PlanCard({
   }, [id, prefs.autoApprovePlans, actions]);
 
   return (
-    <section
-      className="plan-card card flex flex-col gap-3 border-hairline-strong border-y py-3.5"
+    <Card
+      as="section"
+      className="plan-card flex flex-col gap-3 px-4 py-3.5"
       aria-label={plan.heading ?? "Plan"}
       data-plan={id}
       style={{ "--hue": colour } as CSSProperties}
     >
       <header className="flex items-baseline gap-2.5">
-        <h3 className="plan-heading min-w-0 truncate font-semibold text-[13px] text-foreground">{plan.heading ?? "Plan"}</h3>
+        <h3 className="plan-heading min-w-0 truncate font-semibold text-sm text-foreground">{plan.heading ?? "Plan"}</h3>
         <span className="text-2xs text-faint tabular-nums">
           {plan.steps.length} steps
         </span>
@@ -107,7 +109,7 @@ export function PlanCard({
           </div>
         )
       )}
-    </section>
+    </Card>
   );
 }
 
