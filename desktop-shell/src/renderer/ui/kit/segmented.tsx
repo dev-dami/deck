@@ -60,7 +60,7 @@ export function Segmented<T extends string>({
   return (
     <div
       data-slot="segmented"
-      className={cn(segmentTrack(), "segmented", equal && "inline-grid auto-cols-fr grid-flow-col", disabled && "opacity-50", className)}
+      className={cn(segmentTrack(), "segmented", equal && "inline-grid auto-cols-fr grid-flow-col", className)}
       role={role}
       aria-label={label}
       aria-disabled={disabled || undefined}

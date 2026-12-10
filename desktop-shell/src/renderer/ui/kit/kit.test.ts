@@ -173,6 +173,27 @@ describe("kit/segmented", () => {
     expect(segmentTrack()).toContain("seg-track");
     expect(segmentItem({ on: true })).toContain("seg-on");
   });
+
+  test("disabled Segmented marks track aria-disabled and buttons disabled without double-dimming opacity", () => {
+    const html = renderToStaticMarkup(
+      createElement(Segmented<"light" | "dark">, {
+        label: "Appearance",
+        value: "light",
+        disabled: true,
+        onChange: () => {},
+        options: [
+          { value: "light", label: "Light" },
+          { value: "dark", label: "Dark" },
+        ],
+      }),
+    );
+    const trackMatch = html.match(/<div[^>]*data-slot="segmented"[^>]*>/);
+    expect(trackMatch).not.toBeNull();
+    expect(trackMatch?.[0]).toContain('aria-disabled="true"');
+    expect(trackMatch?.[0]).not.toMatch(/\bopacity-50\b/);
+    expect(html).toContain('disabled=""');
+    expect(html).toContain("disabled:opacity-50");
+  });
 });
 
 describe("kit polish (card, button, settings)", () => {
@@ -218,5 +239,9 @@ describe("styles.css design tokens and square corners", () => {
     expect(css).toMatch(/\[data-corners="square"\][^{]*\.card/);
     expect(css).toMatch(/\[data-corners="square"\][^{]*\.field/);
     expect(css).toMatch(/\[data-corners="square"\][^{]*\.seg-track/);
+    expect(css).not.toMatch(/:is\([^)]*\.seg-track\[data-seg\]::before/);
+    expect(css).toMatch(
+      /:root:is\(\[data-material="paper"\],\s*\[data-corners="square"\]\)\s+\.seg-track\[data-seg\]::before\s*\{\s*border-radius:\s*var\(--radius-control\);/,
+    );
   });
 });

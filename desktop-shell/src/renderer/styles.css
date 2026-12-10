@@ -3026,7 +3026,8 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
 :root:is([data-material="paper"], [data-corners="square"]) :is(.field, [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
   border-radius: var(--radius-control);
 }
-:root:is([data-material="paper"], [data-corners="square"]) :is(.seg-track, .seg-item, .seg-track[data-seg]::before) {
+:root:is([data-material="paper"], [data-corners="square"]) :is(.seg-track, .seg-item),
+:root:is([data-material="paper"], [data-corners="square"]) .seg-track[data-seg]::before {
   border-radius: var(--radius-control);
 }
 :root:is([data-material="paper"], [data-corners="square"]) .plate {
