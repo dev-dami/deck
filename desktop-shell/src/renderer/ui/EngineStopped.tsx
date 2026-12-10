@@ -23,7 +23,7 @@ export function EngineStopped({ stop, onRestart }: { stop: EngineStop; onRestart
       {stop.stderr.length > 0 && (
         <Card
           as="pre"
-          className="engine-log max-h-64 w-full overflow-auto px-4 py-3 font-mono text-code text-muted-foreground"
+          className="engine-log max-h-64 w-full overflow-auto px-4 py-3 font-mono text-(length:--text-code) text-muted-foreground"
           aria-label="The engine's last output"
         >
           {stop.stderr.join("\n")}

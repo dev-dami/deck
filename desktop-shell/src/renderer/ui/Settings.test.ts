@@ -177,4 +177,15 @@ describe("Wave 2 chrome & navigation UI cohesiveness", () => {
       expect(match, `${file} matched ${match?.[0]}`).toBeNull();
     }
   });
+
+  test("Wave 2 files use text-(length:--text-code) instead of bare text-code", () => {
+    const bareTextCode = /(?<!-)\btext-code\b/;
+    for (const file of WAVE2_FILES) {
+      const match = readUi(file).match(bareTextCode);
+      expect(match, `${file} matched bare text-code`).toBeNull();
+    }
+    for (const file of ["ThreadBar.tsx", "ProfilesEditor.tsx", "ProjectGroup.tsx", "EngineStopped.tsx"]) {
+      expect(readUi(file), file).toContain("text-(length:--text-code)");
+    }
+  });
 });

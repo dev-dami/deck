@@ -279,7 +279,7 @@ export function ProjectFilter({
               "project-filter flex min-w-0 cursor-pointer items-center gap-1 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
               variant === "heading"
                 ? "h-6 flex-1 rounded-(--row-radius) pl-2.5 font-medium text-2xs text-faint hover:text-muted-foreground aria-expanded:text-muted-foreground"
-                : "h-7 max-w-44 rounded-(--radius-control) px-2 text-code text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover",
+                : "h-7 max-w-44 rounded-(--radius-control) px-2 text-(length:--text-code) text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover",
               filter !== null && "text-muted-foreground",
             )}
             aria-expanded={open}

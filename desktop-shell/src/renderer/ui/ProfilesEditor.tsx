@@ -346,7 +346,7 @@ function ProfileDialog({
             <Input
               {...aria("name", true)}
               autoFocus
-              className="h-9 font-mono text-code"
+              className="h-9 font-mono text-(length:--text-code)"
               value={p.name}
               placeholder="charles"
               spellCheck={false}
@@ -374,7 +374,7 @@ function ProfileDialog({
           <Field id={`${id}-model`} label="Model">
             <Input
               id={`${id}-model`}
-              className="h-9 font-mono text-code placeholder:font-sans"
+              className="h-9 font-mono text-(length:--text-code) placeholder:font-sans"
               value={p.model}
               placeholder={`${p.kind || "the kind"}'s default`}
               spellCheck={false}
@@ -392,7 +392,7 @@ function ProfileDialog({
           <Field id={`${id}-effort`} label="Effort">
             <Input
               id={`${id}-effort`}
-              className="h-9 font-mono text-code placeholder:font-sans"
+              className="h-9 font-mono text-(length:--text-code) placeholder:font-sans"
               value={p.effort}
               placeholder="default"
               spellCheck={false}
@@ -470,7 +470,7 @@ function ProfileDialog({
             <span className="relative flex">
               <Input
                 {...aria("color", false)}
-                className="h-9 pr-8 font-mono text-code placeholder:font-sans"
+                className="h-9 pr-8 font-mono text-(length:--text-code) placeholder:font-sans"
                 value={p.color}
                 placeholder="the kind's hue"
                 spellCheck={false}
@@ -484,7 +484,7 @@ function ProfileDialog({
         <Field id={`${id}-paths`} label="Paths" error={shown("paths")} hint="Globs it keeps to, one per line.">
           <Textarea
             {...aria("paths", true)}
-            className="min-h-14 resize-y font-mono text-code placeholder:font-sans"
+            className="min-h-14 resize-y font-mono text-(length:--text-code) placeholder:font-sans"
             rows={2}
             value={paths}
             placeholder={"src/**\ndocs/*.md"}
