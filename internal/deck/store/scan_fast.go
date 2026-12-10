@@ -272,9 +272,9 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 					return Entry{}, false, fallback
 				}
 			} else {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			}
 		case "Diff", "Usage", "Limits", "LimitHit", "Raw", "Sub", "Subagent":
@@ -286,16 +286,16 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 					return Entry{}, false, true
 				}
 			} else {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			}
 		case "turn_id":
 			if mode == decodeIndex {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			} else {
 				e.TurnID, i, fallback, ok = parseJSONStringVal(b, i, false, nil, scratch)
@@ -305,9 +305,9 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 			}
 		case "SessionID":
 			if mode == decodeIndex {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			} else {
 				e.SessionID, i, fallback, ok = parseJSONStringVal(b, i, false, nil, scratch)
@@ -317,9 +317,9 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 			}
 		case "End":
 			if mode == decodeIndex {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			} else {
 				var s string
@@ -331,9 +331,9 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 			}
 		case "held":
 			if mode == decodeIndex {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			} else {
 				e.Held, i, ok = parseBoolOrNull(b, i)
@@ -343,9 +343,9 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 			}
 		case "images":
 			if mode == decodeIndex {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			} else {
 				e.Images, i, fallback, ok = parseStringSliceOrNull(b, i, nil, scratch)
@@ -355,9 +355,9 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 			}
 		case "image_labels":
 			if mode == decodeIndex {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			} else {
 				e.ImageLabels, i, fallback, ok = parseStringSliceOrNull(b, i, nil, scratch)
@@ -367,9 +367,9 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 			}
 		case "files":
 			if mode == decodeIndex {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			} else {
 				e.Files, i, fallback, ok = parseStringSliceOrNull(b, i, nil, scratch)
@@ -379,9 +379,9 @@ func parseEntryFast(b []byte, mode decodeMode, intern map[string]string, scratch
 			}
 		case "task":
 			if mode == decodeIndex {
-				i, ok = skipJSONValue(b, i, 0)
+				i, fallback, ok = skipJSONValue(b, i, 0)
 				if !ok {
-					return Entry{}, false, false
+					return Entry{}, false, fallback
 				}
 			} else if isNullAt(b, i) {
 				i += 4
@@ -766,99 +766,105 @@ func unescapeJSONString(raw []byte, hasEsc bool, scratch *[]byte) string {
 }
 
 // skipJSONValue validates and skips one complete JSON value starting at b[i].
-func skipJSONValue(b []byte, i, depth int) (int, bool) {
-	if depth > 64 || i >= len(b) {
-		return 0, false
+// When nesting exceeds the depth limit, fallback is true so the caller falls
+// back to encoding/json instead of dropping valid JSON.
+func skipJSONValue(b []byte, i, depth int) (int, bool, bool) {
+	if depth > 64 {
+		return 0, true, false
+	}
+	if i >= len(b) {
+		return 0, false, false
 	}
 	switch b[i] {
 	case '"':
 		end, _, _, ok := scanJSONString(b, i)
-		return end, ok
+		return end, false, ok
 	case '{':
 		i = skipWS(b, i+1)
 		if i >= len(b) {
-			return 0, false
+			return 0, false, false
 		}
 		if b[i] == '}' {
-			return i + 1, true
+			return i + 1, false, true
 		}
 		for {
 			if i >= len(b) || b[i] != '"' {
-				return 0, false
+				return 0, false, false
 			}
-			var ok bool
+			var fallback, ok bool
 			i, _, _, ok = scanJSONString(b, i)
 			if !ok {
-				return 0, false
+				return 0, false, false
 			}
 			i = skipWS(b, i)
 			if i >= len(b) || b[i] != ':' {
-				return 0, false
+				return 0, false, false
 			}
 			i = skipWS(b, i+1)
-			i, ok = skipJSONValue(b, i, depth+1)
+			i, fallback, ok = skipJSONValue(b, i, depth+1)
 			if !ok {
-				return 0, false
+				return 0, fallback, false
 			}
 			i = skipWS(b, i)
 			if i >= len(b) {
-				return 0, false
+				return 0, false, false
 			}
 			if b[i] == ',' {
 				i = skipWS(b, i+1)
 				continue
 			}
 			if b[i] == '}' {
-				return i + 1, true
+				return i + 1, false, true
 			}
-			return 0, false
+			return 0, false, false
 		}
 	case '[':
 		i = skipWS(b, i+1)
 		if i >= len(b) {
-			return 0, false
+			return 0, false, false
 		}
 		if b[i] == ']' {
-			return i + 1, true
+			return i + 1, false, true
 		}
 		for {
-			var ok bool
-			i, ok = skipJSONValue(b, i, depth+1)
+			var fallback, ok bool
+			i, fallback, ok = skipJSONValue(b, i, depth+1)
 			if !ok {
-				return 0, false
+				return 0, fallback, false
 			}
 			i = skipWS(b, i)
 			if i >= len(b) {
-				return 0, false
+				return 0, false, false
 			}
 			if b[i] == ',' {
 				i = skipWS(b, i+1)
 				continue
 			}
 			if b[i] == ']' {
-				return i + 1, true
+				return i + 1, false, true
 			}
-			return 0, false
+			return 0, false, false
 		}
 	case 't':
 		if i+4 <= len(b) && b[i+1] == 'r' && b[i+2] == 'u' && b[i+3] == 'e' {
-			return i + 4, true
+			return i + 4, false, true
 		}
-		return 0, false
+		return 0, false, false
 	case 'f':
 		if i+5 <= len(b) && b[i+1] == 'a' && b[i+2] == 'l' && b[i+3] == 's' && b[i+4] == 'e' {
-			return i + 5, true
+			return i + 5, false, true
 		}
-		return 0, false
+		return 0, false, false
 	case 'n':
 		if isNullAt(b, i) {
-			return i + 4, true
+			return i + 4, false, true
 		}
-		return 0, false
+		return 0, false, false
 	case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
-		return skipJSONNumber(b, i)
+		next, ok := skipJSONNumber(b, i)
+		return next, false, ok
 	default:
-		return 0, false
+		return 0, false, false
 	}
 }
 

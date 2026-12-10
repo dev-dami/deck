@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"hash/crc32"
 	"hash/fnv"
-	"io"
 	"os"
 )
 
@@ -21,7 +20,7 @@ func hashLogSample(f *os.File, covered int64) (headHash, tailHash uint64, err er
 	}
 	var buf [logCacheSampleLen]byte
 	n := min(covered, int64(len(buf)))
-	if _, err := f.ReadAt(buf[:n], 0); err != nil && err != io.EOF {
+	if _, err := f.ReadAt(buf[:n], 0); err != nil {
 		return 0, 0, err
 	}
 	h := fnv.New64a()
@@ -31,7 +30,7 @@ func hashLogSample(f *os.File, covered int64) (headHash, tailHash uint64, err er
 	if covered <= int64(len(buf)) {
 		return headHash, headHash, nil
 	}
-	if _, err := f.ReadAt(buf[:], covered-int64(len(buf))); err != nil && err != io.EOF {
+	if _, err := f.ReadAt(buf[:], covered-int64(len(buf))); err != nil {
 		return 0, 0, err
 	}
 	h.Reset()
@@ -57,6 +56,9 @@ func (s *Store) ReadLogCache(id string) (payload []byte, covered, fileSize int64
 
 	tl.mu.Lock()
 	defer tl.mu.Unlock()
+	if tl.deleted {
+		return nil, 0, 0, false
+	}
 
 	raw, err := os.ReadFile(s.idxPath(id))
 	if err != nil || len(raw) < logCacheHeaderLen+logCacheFooterLen {
@@ -110,6 +112,9 @@ func (s *Store) WriteLogCache(id string, covered int64, payload []byte) error {
 
 	tl.mu.Lock()
 	defer tl.mu.Unlock()
+	if tl.deleted {
+		return ErrNotFound
+	}
 
 	f, err := os.Open(tl.path)
 	if err != nil {

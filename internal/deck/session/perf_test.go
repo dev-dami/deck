@@ -375,3 +375,53 @@ func TestForkDiskAndFreshResumeParity(t *testing.T) {
 		}
 	}
 }
+
+func TestForkUnstoredNewThread(t *testing.T) {
+	dir := t.TempDir()
+	workDir := t.TempDir()
+	m, st, _, _ := windowed(t, dir, 64<<10)
+
+	tid, err := m.NewThread(workDir)
+	if err != nil {
+		t.Fatalf("NewThread: %v", err)
+	}
+
+	// Pause the async writer so AddMember's thread creation has not yet reached
+	// the store when Fork runs (t.disk.synced==true, t.disk.n==0, copyBytes==0).
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	m.w.push(func() {
+		close(entered)
+		<-release
+	})
+	<-entered
+	released := false
+	releaseOnce := func() {
+		if !released {
+			released = true
+			close(release)
+		}
+	}
+	t.Cleanup(releaseOnce)
+
+	if _, err := m.AddMember(tid, "claude", ""); err != nil {
+		t.Fatalf("AddMember: %v", err)
+	}
+	info, _, text, err := m.Fork(tid, "")
+	if err != nil {
+		t.Fatalf("Fork unstored thread: %v", err)
+	}
+	if text != "" || len(info.Members) != 1 {
+		t.Fatalf("fork info=%+v text=%q, want 1 member and empty text", info, text)
+	}
+	stored, _, err := st.LoadEntries(info.ID)
+	if err != nil {
+		t.Fatalf("LoadEntries forked thread: %v", err)
+	}
+	if len(stored) != 1 || stored[0].Type != store.EntryMember {
+		t.Fatalf("forked entries = %+v, want 1 member entry", stored)
+	}
+
+	releaseOnce()
+	m.Flush()
+}

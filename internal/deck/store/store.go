@@ -359,8 +359,9 @@ const maxOpenLogs = 64
 // logSlot serialises log I/O for one thread and caches its append descriptor.
 // Lock order across Store is strictly: s.mu -> slot.mu -> s.fdMu.
 type logSlot struct {
-	mu   sync.Mutex
-	path string
+	mu      sync.Mutex
+	path    string
+	deleted bool // guarded by mu; set by Delete before unlocking
 
 	// Guarded by s.fdMu while !inUse, and exclusively by the holder of mu while inUse.
 	f          *os.File
@@ -631,15 +632,17 @@ func (s *Store) CreateFrom(t Thread, entries iter.Seq[Entry]) (Thread, error) {
 // re-encode existing lines. On error writing the log, the created thread is
 // returned with the error so the caller can remove it.
 func (s *Store) CreateCopy(t Thread, srcID string, copyBytes int64, tail []Entry) (Thread, int64, error) {
-	s.mu.Lock()
-	_, ok := s.threads[srcID]
 	var srcSlot *logSlot
-	if ok {
-		srcSlot = s.threadSlotLocked(srcID)
-	}
-	s.mu.Unlock()
-	if !ok {
-		return Thread{}, -1, ErrNotFound
+	if copyBytes > 0 {
+		s.mu.Lock()
+		_, ok := s.threads[srcID]
+		if ok {
+			srcSlot = s.threadSlotLocked(srcID)
+		}
+		s.mu.Unlock()
+		if !ok {
+			return Thread{}, -1, ErrNotFound
+		}
 	}
 
 	var tailBuf []byte
@@ -1467,6 +1470,7 @@ func (s *Store) Delete(id string) error {
 			return err
 		}
 	}
+	tl.deleted = true
 	tl.mu.Unlock()
 	delete(s.threads, id)
 	delete(s.dirty, id)
@@ -1561,6 +1565,9 @@ func newerMeta(dir, index string) []Thread {
 func (s *Store) appendSlotAt(sl *logSlot, buf []byte) (start, end int64, err error) {
 	sl.mu.Lock()
 	defer sl.mu.Unlock()
+	if sl.deleted {
+		return -1, -1, ErrNotFound
+	}
 
 	s.fdMu.Lock()
 	sl.inUse = true

@@ -240,9 +240,10 @@ func (m *Manager) Fork(threadID, entryID string) (ThreadInfo, History, string, e
 	members := append([]*agentState(nil), t.members...)
 	th := store.Thread{ID: store.NewID(), Title: "fork · " + t.title, TitleSrc: titleUser, Dir: t.dir, Mode: string(t.mode)}
 
-	// Raw byte-range copy is valid whenever the source log on disk matches the
-	// thread entry-for-entry with no legacy canonicalization or member remap.
-	canCopy := t.disk.synced && !t.disk.hasLegacy && (t.disk.fix == nil || len(t.disk.fix.remap) == 0)
+	// Raw byte-range copy is valid whenever the source log on disk has synced
+	// bytes matching the thread entry-for-entry with no legacy canonicalization
+	// or member remap.
+	canCopy := t.disk.synced && t.disk.end > 0 && !t.disk.hasLegacy && (t.disk.fix == nil || len(t.disk.fix.remap) == 0)
 	var copyBytes int64
 	var copyMark mark
 	var needMarkScan bool
@@ -302,7 +303,7 @@ func (m *Manager) Fork(threadID, entryID string) (ThreadInfo, History, string, e
 		}
 	}
 
-	if canCopy {
+	if canCopy && copyBytes > 0 {
 		made, newEnd, err := m.st.CreateCopy(th, t.id, copyBytes, tail)
 		if err != nil {
 			if made.ID != "" {

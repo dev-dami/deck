@@ -222,10 +222,6 @@ func appendJSONString(buf []byte, s string) []byte {
 			break
 		}
 		if b := s[i]; b < utf8.RuneSelf {
-			if b >= 0x20 && b != '"' && b != '\\' && b != '<' && b != '>' && b != '&' {
-				i++
-				continue
-			}
 			if start < i {
 				buf = append(buf, s[start:i]...)
 			}

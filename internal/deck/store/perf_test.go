@@ -3,7 +3,9 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -561,5 +563,194 @@ func TestStoreCreateCopy(t *testing.T) {
 	got2, _, err := s.LoadEntries(dst2.ID)
 	if err != nil || len(got2) != 2 || got2[0].ID != "x0" || got2[1].ID != "tail1" {
 		t.Fatalf("CreateCopy unterminated loaded: %+v, err=%v", got2, err)
+	}
+
+	// Zero copyBytes must not require srcID to exist in the store.
+	dst3, dst3End, err := s.CreateCopy(Thread{Title: "dst3"}, "nonexistent-src", 0, tail)
+	if err != nil {
+		t.Fatalf("CreateCopy zero copyBytes: %v", err)
+	}
+	if dst3End <= 0 {
+		t.Fatalf("dst3End=%d, want > 0", dst3End)
+	}
+	got3, _, err := s.LoadEntries(dst3.ID)
+	if err != nil || len(got3) != 1 || got3[0].ID != "tail1" {
+		t.Fatalf("CreateCopy zero copyBytes loaded: %+v, err=%v", got3, err)
+	}
+}
+
+func TestHashLogSampleShortRead(t *testing.T) {
+	dir := t.TempDir()
+
+	// Short head read: file has 10 bytes, covered claims 100 bytes.
+	shortHeadPath := filepath.Join(dir, "short-head.jsonl")
+	if err := os.WriteFile(shortHeadPath, bytes.Repeat([]byte("a"), 10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f1, err := os.Open(shortHeadPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f1.Close()
+	if _, _, err := hashLogSample(f1, 100); !errors.Is(err, io.EOF) {
+		t.Fatalf("short head hashLogSample err = %v, want io.EOF", err)
+	}
+	if _, _, err := hashLogSample(f1, 10); err != nil {
+		t.Fatalf("exact small hashLogSample err = %v, want nil", err)
+	}
+
+	// Short tail read: file has logCacheSampleLen+10 bytes, covered claims +100.
+	shortTailPath := filepath.Join(dir, "short-tail.jsonl")
+	if err := os.WriteFile(shortTailPath, bytes.Repeat([]byte("b"), logCacheSampleLen+10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f2, err := os.Open(shortTailPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f2.Close()
+	if _, _, err := hashLogSample(f2, logCacheSampleLen+100); !errors.Is(err, io.EOF) {
+		t.Fatalf("short tail hashLogSample err = %v, want io.EOF", err)
+	}
+	if _, _, err := hashLogSample(f2, logCacheSampleLen+10); err != nil {
+		t.Fatalf("exact large hashLogSample err = %v, want nil", err)
+	}
+}
+
+func TestAppendSlotAfterDeleteDoesNotRecreateOrLeakFD(t *testing.T) {
+	s, dir := newStore(t)
+	th := mustCreate(t, s, Thread{Title: "delete-race"})
+	if err := s.AppendEntry(th.ID, Entry{ID: "e0", Event: agent.Event{Kind: agent.KindAssistantText, Text: "hi"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate an AppendEntriesAt that grabbed tl just before Delete ran.
+	s.mu.Lock()
+	tl := s.threadSlotLocked(th.ID)
+	s.mu.Unlock()
+
+	if err := s.Delete(th.ID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+
+	_, _, err := s.appendSlotAt(tl, []byte("\n{\"Kind\":\"assistant_text\",\"Text\":\"ghost\"}\n"))
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("appendSlotAt after Delete err = %v, want ErrNotFound", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, th.ID+".jsonl")); !os.IsNotExist(statErr) {
+		t.Fatalf("deleted log file was recreated: stat err = %v", statErr)
+	}
+	s.fdMu.Lock()
+	fdCount, fdHead := s.fdCount, s.fdHead
+	s.fdMu.Unlock()
+	if fdCount != 0 || fdHead != nil {
+		t.Fatalf("orphaned FD in LRU after Delete: fdCount=%d fdHead=%v", fdCount, fdHead)
+	}
+
+	// Concurrent race: AppendEntry vs Delete across many threads.
+	const n = 32
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = mustCreate(t, s, Thread{Title: fmt.Sprintf("race-%d", i)}).ID
+	}
+	var wg sync.WaitGroup
+	for _, id := range ids {
+		wg.Add(2)
+		go func(id string) {
+			defer wg.Done()
+			for j := range 20 {
+				_ = s.AppendEntry(id, Entry{ID: fmt.Sprintf("m%d", j), Event: agent.Event{
+					AgentID: "claude", Kind: agent.KindAssistantText, Text: "racing",
+				}})
+			}
+		}(id)
+		go func(id string) {
+			defer wg.Done()
+			_ = s.Delete(id)
+		}(id)
+	}
+	wg.Wait()
+
+	for _, id := range ids {
+		if _, statErr := os.Stat(filepath.Join(dir, id+".jsonl")); !os.IsNotExist(statErr) {
+			t.Fatalf("thread %s .jsonl still exists after Delete race: %v", id, statErr)
+		}
+	}
+	s.fdMu.Lock()
+	fdCount = s.fdCount
+	s.fdMu.Unlock()
+	if fdCount != 0 {
+		t.Fatalf("fdCount = %d after deleting all threads, want 0", fdCount)
+	}
+}
+
+func TestScanFastDeepJSONFallback(t *testing.T) {
+	// Build a valid depth-70 nested JSON object (> skipJSONValue's 64 limit).
+	const depth = 70
+	deepObj := strings.Repeat(`{"a":`, depth) + `1` + strings.Repeat(`}`, depth)
+	deepArr := strings.Repeat(`[`, depth) + `1` + strings.Repeat(`]`, depth)
+
+	entries := []Entry{
+		{
+			ID: "deep-tool",
+			Event: agent.Event{
+				AgentID: "claude",
+				Kind:    agent.KindToolCall,
+				Tool: &agent.Tool{
+					ID:    "t-deep",
+					Name:  "Bash",
+					Input: json.RawMessage(deepObj),
+				},
+			},
+		},
+		{
+			ID: "deep-raw",
+			Event: agent.Event{
+				AgentID: "claude",
+				Kind:    agent.KindError,
+				Text:    "deep error",
+				Raw:     json.RawMessage(deepArr),
+			},
+		},
+	}
+
+	intern := make(map[string]string)
+	for _, want := range entries {
+		line, _, err := encodeEntry(nil, want)
+		if err != nil {
+			t.Fatalf("encodeEntry(%s): %v", want.ID, err)
+		}
+		trimmed := bytes.TrimSpace(line)
+
+		gotHead, okHead := decodeEntryFast(trimmed, false, intern)
+		if !okHead || gotHead.ID != want.ID {
+			t.Fatalf("decodeEntryFast(head, %s) = (%+v, %v), want ok with ID=%q", want.ID, gotHead, okHead, want.ID)
+		}
+		gotIdx, okIdx := decodeEntryIndex(trimmed, intern)
+		if !okIdx || gotIdx.ID != want.ID {
+			t.Fatalf("decodeEntryIndex(%s) = (%+v, %v), want ok with ID=%q", want.ID, gotIdx, okIdx, want.ID)
+		}
+		gotFull, okFull := decodeEntryFast(trimmed, true, intern)
+		if !okFull || gotFull.ID != want.ID {
+			t.Fatalf("decodeEntryFast(full, %s) = (%+v, %v), want ok with ID=%q", want.ID, gotFull, okFull, want.ID)
+		}
+	}
+
+	// End-to-end through Store.ScanEntries (index mode and full mode).
+	s, _ := newStore(t)
+	th := mustCreate(t, s, Thread{Title: "deep-json"})
+	if err := s.AppendEntries(th.ID, entries); err != nil {
+		t.Fatalf("AppendEntries: %v", err)
+	}
+	var scanned []string
+	_, _, err := s.ScanEntries(th.ID, 0, 0, 0, func(e Entry, _ int64) bool {
+		scanned = append(scanned, e.ID)
+		return true
+	})
+	if err != nil {
+		t.Fatalf("ScanEntries: %v", err)
+	}
+	if !reflect.DeepEqual(scanned, []string{"deep-tool", "deep-raw"}) {
+		t.Fatalf("ScanEntries got IDs %v, want [deep-tool deep-raw]", scanned)
 	}
 }
