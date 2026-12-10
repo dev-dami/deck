@@ -79,3 +79,25 @@ FROM messages
 WHERE session_id = ? AND role = 'assistant' AND is_summary_message = 0
 ORDER BY created_at DESC
 LIMIT 1;
+
+-- name: HasMessageAtCursor :one
+SELECT EXISTS(
+    SELECT 1
+    FROM messages
+    WHERE id = ? AND session_id = ? AND created_at = ?
+);
+
+-- name: ListMessagesPageLatest :many
+SELECT *
+FROM messages
+WHERE session_id = ?
+ORDER BY created_at DESC, id DESC
+LIMIT ?;
+
+-- name: ListMessagesPageBefore :many
+SELECT *
+FROM messages
+WHERE session_id = ?
+  AND (created_at, id) < (?, ?)
+ORDER BY created_at DESC, id DESC
+LIMIT ?;

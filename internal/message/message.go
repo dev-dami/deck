@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -12,6 +13,10 @@ import (
 	"github.com/dev-dami/deck/internal/pubsub"
 	"github.com/google/uuid"
 )
+
+// ErrInvalidCursor is returned by [Service.ListPage] when the caller passes a
+// cursor that does not name a message in the requested session.
+var ErrInvalidCursor = errors.New("invalid message cursor")
 
 // defaultUpdateDebounce is the default debounce window for [Service.Update].
 // Streaming deltas that arrive within the window are coalesced into a
@@ -49,6 +54,10 @@ type Service interface {
 	Update(ctx context.Context, message Message) error
 	Get(ctx context.Context, id string) (Message, error)
 	List(ctx context.Context, sessionID string) ([]Message, error)
+	// ListPage returns up to limit messages in ascending (created_at, id) order
+	// from the newest end of the session (when hasBefore is false) or strictly
+	// before (beforeCreatedAt, beforeID). more is true when older rows remain.
+	ListPage(ctx context.Context, sessionID string, beforeCreatedAt int64, beforeID string, hasBefore bool, limit int) (messages []Message, more bool, err error)
 	// ListFromSummary returns the messages at or after summaryMessageID,
 	// which is all a compacted session still sends.
 	ListFromSummary(ctx context.Context, sessionID, summaryMessageID string) ([]Message, error)
@@ -76,6 +85,8 @@ type Service interface {
 // service.mu. The flushing flag serializes concurrent flushers for
 // the same ID so SQL writes never reorder.
 type pendingState struct {
+	sessionID string
+
 	// latest is the most recent [Message] passed to [Service.Update]
 	// that has not yet been flushed.
 	latest Message
@@ -119,17 +130,22 @@ type flushBaseline struct {
 	reasoningFinishedAt int64
 }
 
-// newFlushBaseline projects the fields [shouldFlushNow] reads out of a
-// flushed message.
-func newFlushBaseline(m *Message) flushBaseline {
-	calls := m.ToolCalls()
-	finished := make([]bool, len(calls))
-	for i, c := range calls {
-		finished[i] = c.Finished
-	}
-	return flushBaseline{
-		toolCallsFinished:   finished,
-		reasoningFinishedAt: m.ReasoningContent().FinishedAt,
+// updateFlushBaseline projects the fields [shouldFlushNow] reads out of a
+// flushed message into dst, reusing dst.toolCallsFinished to avoid allocations.
+func updateFlushBaseline(dst *flushBaseline, m *Message) {
+	dst.toolCallsFinished = dst.toolCallsFinished[:0]
+	dst.reasoningFinishedAt = 0
+	seenReasoning := false
+	for _, part := range m.Parts {
+		switch p := part.(type) {
+		case ToolCall:
+			dst.toolCallsFinished = append(dst.toolCallsFinished, p.Finished)
+		case ReasoningContent:
+			if !seenReasoning {
+				seenReasoning = true
+				dst.reasoningFinishedAt = p.FinishedAt
+			}
+		}
 	}
 }
 
@@ -138,8 +154,11 @@ type service struct {
 	q        db.Querier
 	debounce time.Duration
 
-	mu      sync.Mutex
-	pending map[string]*pendingState
+	mu          sync.Mutex
+	pending     map[string]*pendingState
+	active      map[string]*pendingState // subset of pending where dirty || flushing
+	lastID      string
+	lastPending *pendingState
 }
 
 // ServiceOption configures a [Service] at construction.
@@ -160,11 +179,31 @@ func NewService(q db.Querier, opts ...ServiceOption) Service {
 		q:        q,
 		debounce: defaultUpdateDebounce,
 		pending:  make(map[string]*pendingState),
+		active:   make(map[string]*pendingState),
 	}
 	for _, opt := range opts {
 		opt(s)
 	}
 	return s
+}
+
+func (s *service) pendingLocked(id, sessionID string) *pendingState {
+	if s.lastPending != nil && s.lastID == id {
+		if sessionID != "" {
+			s.lastPending.sessionID = sessionID
+		}
+		return s.lastPending
+	}
+	p, ok := s.pending[id]
+	if !ok {
+		p = &pendingState{sessionID: sessionID}
+		s.pending[id] = p
+	} else if sessionID != "" {
+		p.sessionID = sessionID
+	}
+	s.lastID = id
+	s.lastPending = p
+	return p
 }
 
 func (s *service) Delete(ctx context.Context, id string) error {
@@ -184,6 +223,11 @@ func (s *service) Delete(ctx context.Context, id string) error {
 			p.timer.Stop()
 		}
 		delete(s.pending, id)
+		delete(s.active, id)
+		if s.lastID == id {
+			s.lastID = ""
+			s.lastPending = nil
+		}
 	}
 	s.mu.Unlock()
 	// Clone the message before publishing to avoid race conditions with
@@ -198,7 +242,7 @@ func (s *service) Create(ctx context.Context, sessionID string, params CreateMes
 			Reason: "stop",
 		})
 	}
-	partsJSON, err := marshalParts(params.Parts)
+	partsJSON, err := marshalPartsString(params.Parts)
 	if err != nil {
 		return Message{}, err
 	}
@@ -210,7 +254,7 @@ func (s *service) Create(ctx context.Context, sessionID string, params CreateMes
 		ID:               uuid.New().String(),
 		SessionID:        sessionID,
 		Role:             string(params.Role),
-		Parts:            string(partsJSON),
+		Parts:            partsJSON,
 		Model:            sql.NullString{String: string(params.Model), Valid: true},
 		Provider:         sql.NullString{String: params.Provider, Valid: params.Provider != ""},
 		IsSummaryMessage: isSummary,
@@ -229,16 +273,38 @@ func (s *service) Create(ctx context.Context, sessionID string, params CreateMes
 }
 
 func (s *service) DeleteSessionMessages(ctx context.Context, sessionID string) error {
-	messages, err := s.List(ctx, sessionID)
-	if err != nil {
+	var toNotify []Message
+	if s.GetSubscriberCount() > 0 {
+		var err error
+		toNotify, err = s.List(ctx, sessionID)
+		if err != nil {
+			return err
+		}
+	}
+	if err := s.q.DeleteSessionMessages(ctx, sessionID); err != nil {
 		return err
 	}
-	for _, message := range messages {
-		if message.SessionID == sessionID {
-			err = s.Delete(ctx, message.ID)
-			if err != nil {
-				return err
+	// Cancel and drop any pending coalesced state for this session so a
+	// delayed timer never flushes back over deleted rows.
+	s.mu.Lock()
+	for id, p := range s.pending {
+		if p.sessionID == sessionID {
+			if p.timer != nil {
+				p.timer.Stop()
 			}
+			delete(s.pending, id)
+			delete(s.active, id)
+			if s.lastID == id {
+				s.lastID = ""
+				s.lastPending = nil
+			}
+		}
+	}
+	s.mu.Unlock()
+
+	for _, msg := range toNotify {
+		if msg.SessionID == sessionID {
+			s.Publish(pubsub.DeletedEvent, msg.Clone())
 		}
 	}
 	return nil
@@ -248,38 +314,47 @@ func (s *service) DeleteSessionMessages(ctx context.Context, sessionID string) e
 // synchronously (terminal updates, debounce <= 0) or buffers it until
 // the next debounce tick. See [Service] for the contract.
 func (s *service) Update(ctx context.Context, msg Message) error {
-	cloned := msg.Clone()
-
 	// Zero or negative debounce: flush every update synchronously. This
 	// preserves the pre-coalescing behaviour for tests and any caller
 	// that explicitly opted out via [WithDebounce].
 	if s.debounce <= 0 {
 		s.mu.Lock()
-		p, ok := s.pending[msg.ID]
-		if !ok {
-			p = &pendingState{}
-			s.pending[msg.ID] = p
+		p := s.pendingLocked(msg.ID, msg.SessionID)
+		if p.dirty && cap(p.latest.Parts) >= len(msg.Parts) {
+			parts := p.latest.Parts[:len(msg.Parts)]
+			copy(parts, msg.Parts)
+			p.latest = msg
+			p.latest.Parts = parts
+		} else {
+			p.latest = msg.Clone()
 		}
-		p.latest = cloned
 		p.dirty = true
+		s.active[msg.ID] = p
 		s.mu.Unlock()
 		return s.flushOne(ctx, msg.ID, true)
 	}
 
 	s.mu.Lock()
-	p, ok := s.pending[msg.ID]
-	if !ok {
-		p = &pendingState{}
-		s.pending[msg.ID] = p
+	p := s.pendingLocked(msg.ID, msg.SessionID)
+	// When p.dirty is already true, p.latest has not been handed to flushOne
+	// or any subscriber, so reusing its backing Parts slice is race-free and
+	// eliminates a slice allocation on every streamed token.
+	if p.dirty && cap(p.latest.Parts) >= len(msg.Parts) {
+		parts := p.latest.Parts[:len(msg.Parts)]
+		copy(parts, msg.Parts)
+		p.latest = msg
+		p.latest.Parts = parts
+	} else {
+		p.latest = msg.Clone()
 	}
-	p.latest = cloned
 	p.dirty = true
+	s.active[msg.ID] = p
 
 	var prev *flushBaseline
 	if p.hasFlushed {
 		prev = &p.baseline
 	}
-	terminal := shouldFlushNow(prev, &cloned)
+	terminal := shouldFlushNow(prev, &p.latest)
 
 	if terminal {
 		if p.timer != nil {
@@ -317,11 +392,13 @@ func (s *service) Flush(ctx context.Context, id string) error {
 // which is what shutdown and session-switch callers rely on.
 func (s *service) FlushAll(ctx context.Context) error {
 	s.mu.Lock()
-	ids := make([]string, 0, len(s.pending))
-	for id, p := range s.pending {
-		if p.dirty || p.flushing {
-			ids = append(ids, id)
-		}
+	if len(s.active) == 0 {
+		s.mu.Unlock()
+		return nil
+	}
+	ids := make([]string, 0, len(s.active))
+	for id := range s.active {
+		ids = append(ids, id)
 	}
 	s.mu.Unlock()
 	var firstErr error
@@ -358,6 +435,9 @@ func (s *service) flushOne(ctx context.Context, id string, syncCaller bool) erro
 				s.mu.Unlock()
 				return nil
 			}
+			if p.flushed == nil {
+				p.flushed = make(chan struct{})
+			}
 			flushed := p.flushed
 			s.mu.Unlock()
 			select {
@@ -387,7 +467,6 @@ func (s *service) flushOne(ctx context.Context, id string, syncCaller bool) erro
 		}
 		isTerminal := shouldFlushNow(prev, &snap)
 		p.flushing = true
-		p.flushed = make(chan struct{})
 		p.dirty = false
 		s.mu.Unlock()
 
@@ -395,10 +474,12 @@ func (s *service) flushOne(ctx context.Context, id string, syncCaller bool) erro
 
 		s.mu.Lock()
 		p.flushing = false
-		close(p.flushed)
-		p.flushed = nil
+		if p.flushed != nil {
+			close(p.flushed)
+			p.flushed = nil
+		}
 		if err == nil {
-			p.baseline = newFlushBaseline(&snap)
+			updateFlushBaseline(&p.baseline, &snap)
 			p.hasFlushed = true
 		} else {
 			// Restore dirty so the next caller retries.
@@ -413,6 +494,7 @@ func (s *service) flushOne(ctx context.Context, id string, syncCaller bool) erro
 			// latest here would pin every finished message's parts
 			// for the life of the process.
 			p.latest = Message{}
+			delete(s.active, id)
 		}
 		s.mu.Unlock()
 
@@ -439,7 +521,7 @@ func (s *service) flushOne(ctx context.Context, id string, syncCaller bool) erro
 // write performs the unguarded SQL write + UpdatedAt stamp. Caller
 // owns publishing.
 func (s *service) write(ctx context.Context, msg Message) error {
-	parts, err := marshalParts(msg.Parts)
+	parts, err := marshalPartsString(msg.Parts)
 	if err != nil {
 		return err
 	}
@@ -450,7 +532,7 @@ func (s *service) write(ctx context.Context, msg Message) error {
 	}
 	if err := s.q.UpdateMessage(ctx, db.UpdateMessageParams{
 		ID:                      msg.ID,
-		Parts:                   string(parts),
+		Parts:                   parts,
 		PrismModelID:            sql.NullString{String: msg.PrismModelID, Valid: msg.PrismModelID != ""},
 		PrismModelName:          sql.NullString{String: msg.PrismModelName, Valid: msg.PrismModelName != ""},
 		PrismHypercreditSavings: nullableFloat(msg.PrismHypercreditSavings),
@@ -541,6 +623,57 @@ func (s *service) List(ctx context.Context, sessionID string) ([]Message, error)
 		}
 	}
 	return messages, nil
+}
+
+func (s *service) ListPage(ctx context.Context, sessionID string, beforeCreatedAt int64, beforeID string, hasBefore bool, limit int) ([]Message, bool, error) {
+	if limit <= 0 {
+		return []Message{}, false, nil
+	}
+	var dbMessages []db.Message
+	var err error
+	if hasBefore {
+		exists, err := s.q.HasMessageAtCursor(ctx, db.HasMessageAtCursorParams{
+			ID:        beforeID,
+			SessionID: sessionID,
+			CreatedAt: beforeCreatedAt,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+		if exists == 0 {
+			return nil, false, ErrInvalidCursor
+		}
+		dbMessages, err = s.q.ListMessagesPageBefore(ctx, db.ListMessagesPageBeforeParams{
+			SessionID: sessionID,
+			CreatedAt: beforeCreatedAt,
+			ID:        beforeID,
+			Limit:     int64(limit) + 1,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+	} else {
+		dbMessages, err = s.q.ListMessagesPageLatest(ctx, db.ListMessagesPageLatestParams{
+			SessionID: sessionID,
+			Limit:     int64(limit) + 1,
+		})
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	more := len(dbMessages) > limit
+	if more {
+		dbMessages = dbMessages[:limit]
+	}
+	n := len(dbMessages)
+	messages := make([]Message, n)
+	for i, dbMessage := range dbMessages {
+		messages[n-1-i], err = s.fromDBItem(dbMessage)
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	return messages, more, nil
 }
 
 func (s *service) ListFromSummary(ctx context.Context, sessionID, summaryMessageID string) ([]Message, error) {
@@ -648,38 +781,11 @@ type partWrapper struct {
 }
 
 func marshalParts(parts []ContentPart) ([]byte, error) {
-	wrappedParts := make([]partWrapper, len(parts))
-
-	for i, part := range parts {
-		var typ partType
-
-		switch part.(type) {
-		case ReasoningContent:
-			typ = reasoningType
-		case TextContent:
-			typ = textType
-		case ImageURLContent:
-			typ = imageURLType
-		case BinaryContent:
-			typ = binaryType
-		case ToolCall:
-			typ = toolCallType
-		case ToolResult:
-			typ = toolResultType
-		case Finish:
-			typ = finishType
-		case ShellCommand:
-			typ = shellCommandType
-		default:
-			return nil, fmt.Errorf("unknown part type: %T", part)
-		}
-
-		wrappedParts[i] = partWrapper{
-			Type: typ,
-			Data: part,
-		}
+	s, err := marshalPartsString(parts)
+	if err != nil {
+		return nil, err
 	}
-	return json.Marshal(wrappedParts)
+	return []byte(s), nil
 }
 
 // rawPartWrapper is [partWrapper] for decoding: the payload stays encoded

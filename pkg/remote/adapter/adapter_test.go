@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/dev-dami/deck/internal/app"
+	"github.com/dev-dami/deck/internal/config"
+	"github.com/dev-dami/deck/internal/db"
 	decks "github.com/dev-dami/deck/internal/deck/session"
 	"github.com/dev-dami/deck/internal/message"
 	"github.com/dev-dami/deck/internal/permission"
@@ -588,4 +592,119 @@ func TestCreateSessionInStartsTheSessionInTheMode(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "yolo", s.Mode, "the session says its mode from the start")
 	require.Equal(t, "Desk", s.Title)
+}
+
+// TestMessagesSQLitePaginationMatchesInMemory verifies the keyset-paginated
+// SQLite path produces identical pages, cursors, flags, and errors as the
+// in-memory fallback, including timestamp ties.
+func TestMessagesSQLitePaginationMatchesInMemory(t *testing.T) {
+	ctx := context.Background()
+	conn, err := db.Connect(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+
+	q, err := db.Prepare(ctx, conn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = q.Close() })
+
+	sessions := session.NewService(q, conn)
+	messages := message.NewService(q)
+	s1, err := sessions.Create(ctx, "paged")
+	require.NoError(t, err)
+
+	fake := newCore()
+	fake.sessions[s1.ID] = s1
+
+	for i := range 23 {
+		ts := int64(1700000000 + i/3) // 3 messages share each timestamp
+		id := fmt.Sprintf("m-%02d", i)
+		role := "assistant"
+		if i%2 == 0 {
+			role = "user"
+		}
+		partsJSON := fmt.Sprintf(`[{"type":"text","data":{"text":"msg %d"}}]`, i)
+		_, err := conn.ExecContext(ctx,
+			`INSERT INTO messages (id, session_id, role, parts, model, provider, is_summary_message, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, 'claude1', 'claude', 0, ?, ?)`,
+			id, s1.ID, role, partsJSON, ts, ts)
+		require.NoError(t, err)
+		fake.messages[s1.ID] = append(fake.messages[s1.ID], message.Message{
+			ID: id, SessionID: s1.ID, Role: message.MessageRole(role),
+			Model: "claude1", Provider: "claude", CreatedAt: ts, UpdatedAt: ts,
+			Parts: []message.ContentPart{message.TextContent{Text: fmt.Sprintf("msg %d", i)}},
+		})
+	}
+
+	ws := workspace.NewAppWorkspace(&app.App{
+		Sessions:    sessions,
+		Messages:    messages,
+		Permissions: permission.NewPermissionService(t.TempDir(), false, nil),
+	}, config.NewTestStore(&config.Config{}))
+	rc := newRC()
+	events := func(context.Context) <-chan pubsub.Event[any] { return make(chan pubsub.Event[any]) }
+	sqlBe := NewWith(ws, rc, nil, nil, events, "v", "proj")
+	memBe := NewWith(fake, rc, nil, nil, events, "v", "proj")
+
+	cursor := ""
+	for {
+		sp, smore, snext, serr := sqlBe.Messages(ctx, s1.ID, cursor, 6)
+		mp, mmore, mnext, merr := memBe.Messages(ctx, s1.ID, cursor, 6)
+		require.NoError(t, serr)
+		require.NoError(t, merr)
+		require.Equal(t, mmore, smore)
+		require.Equal(t, mnext, snext)
+		require.Equal(t, mp, sp)
+		if !smore {
+			break
+		}
+		cursor = snext
+	}
+
+	// Cursor errors match.
+	for _, bad := range []string{"bogus", "notanumber:m-01", "1700000000:", "1700000000:missing", "9999999999:m-01"} {
+		_, _, _, serr := sqlBe.Messages(ctx, s1.ID, bad, 6)
+		_, _, _, merr := memBe.Messages(ctx, s1.ID, bad, 6)
+		require.ErrorIs(t, serr, remote.ErrInvalid, "cursor=%q", bad)
+		require.ErrorIs(t, merr, remote.ErrInvalid, "cursor=%q", bad)
+	}
+}
+
+func TestEventsEmitsThemeChangeFromCachedDeckWorkspace(t *testing.T) {
+	globalDir := t.TempDir()
+	t.Setenv("DECK_GLOBAL_CONFIG", globalDir)
+	workDir := t.TempDir()
+	dataDir := t.TempDir()
+	store, err := config.Load(workDir, dataDir, false)
+	require.NoError(t, err)
+	require.NoError(t, store.SetConfigField(config.ScopeGlobal, "options.tui.active_theme", "deck"))
+
+	dw := &workspace.DeckWorkspace{
+		AppWorkspace: workspace.NewAppWorkspace(&app.App{}, store),
+	}
+	appCh := make(chan pubsub.Event[any], 4)
+	be := NewWith(newCore(), dw, nil, nil, func(context.Context) <-chan pubsub.Event[any] { return appCh }, "v", "proj")
+	be.themePoll = 15 * time.Millisecond
+
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	evCh := be.Events(ctx)
+
+	// Unchanged theme emits nothing.
+	select {
+	case ev := <-evCh:
+		t.Fatalf("unexpected event before theme change: %+v", ev)
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	// Changing ActiveTheme via ConfigStore emits EvThemeChanged with new palette.
+	wantDark := dw.Theme()
+	require.NoError(t, store.SetConfigField(config.ScopeGlobal, "options.tui.active_theme", "deck-light"))
+	select {
+	case ev := <-evCh:
+		require.Equal(t, wire.EvThemeChanged, ev.Name)
+		got := ev.Payload.(wire.Theme)
+		require.NotEqual(t, wantDark.Palette["bg_base"], got.Palette["bg_base"])
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for EvThemeChanged")
+	}
 }

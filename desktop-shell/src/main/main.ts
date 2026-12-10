@@ -42,7 +42,7 @@ import { AppIconFile, representations } from "./appIcon";
 import { applyLauncherIcon, type LauncherDeps, linuxLaunchers, windowsShortcuts } from "./launcherIcon";
 import { contextMenuTemplate, threadMenuTemplate } from "./contextMenu";
 import { findAgentClis, findDeck, loadService, RpcDecks } from "./decks";
-import { enginePath } from "./shellPath";
+import { createEnginePath } from "./shellPath";
 import { callHost, createHost, fromApp } from "./host";
 import { type Arrival, linkFromUrl, linksFromArgs, mustConfirm } from "./launch";
 import { LinkHost } from "./link";
@@ -351,15 +351,18 @@ async function main(): Promise<void> {
   // package.json in a checkout.
   const bundledDir = app.isPackaged ? join(process.resourcesPath, "bin") : join(app.getAppPath(), "bin");
   const deckPath = findDeck(bundledDir);
-  // build copies proto/deck/v1/deck.proto to dist/app/proto.
+  // build compiles proto/deck/v1/deck.proto to dist/app/proto/deck.proto.json.
   const Service = loadService(join(__dirname, "..", "proto", "deck.proto"));
-  // Started now, ready by the first open: the login shell's PATH.
-  const path = enginePath();
-  const decks = new RpcDecks(deckPath, Service, (id, ev) => win?.webContents.send(RPC_EVENT_CHANNEL, id, ev), path, writeLog);
+  // Immediate PATH (env + well-known dirs) avoids blocking startup on a login
+  // shell when an agent CLI is already resolvable; login shell warms lazily
+  // in the background after the window opens.
+  const envPath = createEnginePath();
+  const enginePathForStart = () => envPath.forEngine((p) => findAgentClis(p).some((c) => c.path !== null));
+  const decks = new RpcDecks(deckPath, Service, (id, ev) => win?.webContents.send(RPC_EVENT_CHANNEL, id, ev), enginePathForStart, writeLog);
   // The phone link runs the engine's `mobile connect`; the relay it starts
   // needs Node, which the same PATH finds.
   const phoneRun: Run | null =
-    deckPath === null ? null : async (args) => execRun(deckPath, { ...process.env, PATH: await path })(args);
+    deckPath === null ? null : async (args) => execRun(deckPath, { ...process.env, PATH: await envPath.full() })(args);
   const phone = new PhoneLink(phoneRun, readRelayHint(join(bundledDir, "relay-dir.txt")));
   const previewSession = session.fromPartition(PREVIEW_PARTITION);
   lockSession(previewSession);
@@ -461,7 +464,7 @@ async function main(): Promise<void> {
     notify: (n) => notifier.notify(n),
     badge: (count) => notifier.badge(count),
     focused: () => notifier.focused(),
-    agentClis: async () => findAgentClis(await path),
+    agentClis: async () => findAgentClis(await envPath.full()),
     preview,
     artifact,
     browserView: async input => { browser.present(input); },
@@ -529,6 +532,7 @@ async function main(): Promise<void> {
   }
 
   win = createWindow(reset, windowState, updater);
+  setImmediate(() => envPath.warm());
   if (smoke) runSmoke(win);
   for (const a of linksFromArgs(launchArgs(process.argv, process.cwd()), process.cwd(), isDir)) void arrive(a);
   updater.start();

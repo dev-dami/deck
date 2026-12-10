@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,12 @@ type Events func(ctx context.Context) <-chan pubsub.Event[any]
 // raceStarter is the workspace's StartRace (workspace.Rooms).
 type raceStarter interface {
 	StartRace(ctx context.Context, sessionID, brief string, entrants []workspace.RaceEntrant, judge bool) (string, error)
+}
+
+// messagePager is the optional SQLite keyset-paginated listing supported by
+// AppWorkspace/DeckWorkspace; test fakes implement ListMessages alone.
+type messagePager interface {
+	ListMessagesPage(ctx context.Context, sessionID string, beforeCreatedAt int64, beforeID string, hasBefore bool, limit int) ([]message.Message, bool, error)
 }
 
 // appSource is how the adapter reaches the app's event stream;
@@ -248,6 +255,38 @@ func (b *Backend) Messages(ctx context.Context, sessionID, before string, limit 
 	if limit <= 0 {
 		limit = wire.MaxPageLimit
 	}
+	if pager, ok := b.core.(messagePager); ok {
+		var beforeTS int64
+		var beforeID string
+		hasBefore := before != ""
+		if hasBefore {
+			tsStr, id, ok := strings.Cut(before, ":")
+			if !ok || id == "" {
+				return nil, false, "", remote.ErrInvalid
+			}
+			ts, err := strconv.ParseInt(tsStr, 10, 64)
+			if err != nil {
+				return nil, false, "", remote.ErrInvalid
+			}
+			beforeTS, beforeID = ts, id
+		}
+		page, more, err := pager.ListMessagesPage(ctx, sessionID, beforeTS, beforeID, hasBefore, limit)
+		if err != nil {
+			if errors.Is(err, message.ErrInvalidCursor) {
+				return nil, false, "", remote.ErrInvalid
+			}
+			return nil, false, "", err
+		}
+		root := b.core.WorkingDir()
+		out := make([]wire.Message, 0, len(page))
+		for _, m := range page {
+			out = append(out, b.decorate(toMessage(m, root)))
+		}
+		if !more || len(page) == 0 {
+			return out, false, "", nil
+		}
+		return out, true, cursorOf(page[0]), nil
+	}
 	rows, err := b.core.ListMessages(ctx, sessionID)
 	if err != nil {
 		return nil, false, "", err
@@ -275,9 +314,10 @@ func (b *Backend) Messages(ctx context.Context, sessionID, before string, limit 
 	if start < 0 {
 		start = 0
 	}
+	root := b.core.WorkingDir()
 	out := make([]wire.Message, 0, end-start)
 	for _, m := range rows[start:end] {
-		out = append(out, b.decorate(toMessage(m, b.core.WorkingDir())))
+		out = append(out, b.decorate(toMessage(m, root)))
 	}
 	if start == 0 {
 		return out, false, "", nil

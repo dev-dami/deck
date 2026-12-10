@@ -75,6 +75,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getSessionByIDStmt, err = db.PrepareContext(ctx, getSessionByID); err != nil {
 		return nil, fmt.Errorf("error preparing query GetSessionByID: %w", err)
 	}
+	if q.hasMessageAtCursorStmt, err = db.PrepareContext(ctx, hasMessageAtCursor); err != nil {
+		return nil, fmt.Errorf("error preparing query HasMessageAtCursor: %w", err)
+	}
 	if q.insertBehaviorStmt, err = db.PrepareContext(ctx, insertBehavior); err != nil {
 		return nil, fmt.Errorf("error preparing query InsertBehavior: %w", err)
 	}
@@ -119,6 +122,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.listMessagesBySessionFromSummaryStmt, err = db.PrepareContext(ctx, listMessagesBySessionFromSummary); err != nil {
 		return nil, fmt.Errorf("error preparing query ListMessagesBySessionFromSummary: %w", err)
+	}
+	if q.listMessagesPageBeforeStmt, err = db.PrepareContext(ctx, listMessagesPageBefore); err != nil {
+		return nil, fmt.Errorf("error preparing query ListMessagesPageBefore: %w", err)
+	}
+	if q.listMessagesPageLatestStmt, err = db.PrepareContext(ctx, listMessagesPageLatest); err != nil {
+		return nil, fmt.Errorf("error preparing query ListMessagesPageLatest: %w", err)
 	}
 	if q.listSessionReadFilesStmt, err = db.PrepareContext(ctx, listSessionReadFiles); err != nil {
 		return nil, fmt.Errorf("error preparing query ListSessionReadFiles: %w", err)
@@ -276,6 +285,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getSessionByIDStmt: %w", cerr)
 		}
 	}
+	if q.hasMessageAtCursorStmt != nil {
+		if cerr := q.hasMessageAtCursorStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing hasMessageAtCursorStmt: %w", cerr)
+		}
+	}
 	if q.insertBehaviorStmt != nil {
 		if cerr := q.insertBehaviorStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing insertBehaviorStmt: %w", cerr)
@@ -349,6 +363,16 @@ func (q *Queries) Close() error {
 	if q.listMessagesBySessionFromSummaryStmt != nil {
 		if cerr := q.listMessagesBySessionFromSummaryStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listMessagesBySessionFromSummaryStmt: %w", cerr)
+		}
+	}
+	if q.listMessagesPageBeforeStmt != nil {
+		if cerr := q.listMessagesPageBeforeStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listMessagesPageBeforeStmt: %w", cerr)
+		}
+	}
+	if q.listMessagesPageLatestStmt != nil {
+		if cerr := q.listMessagesPageLatestStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listMessagesPageLatestStmt: %w", cerr)
 		}
 	}
 	if q.listSessionReadFilesStmt != nil {
@@ -461,6 +485,9 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing usageTotalsStmt: %w", cerr)
 		}
 	}
+	if cerr := q.cache.closeAll(); cerr != nil && err == nil {
+		err = fmt.Errorf("error closing cached statements: %w", cerr)
+	}
 	return err
 }
 
@@ -471,6 +498,9 @@ func (q *Queries) exec(ctx context.Context, stmt *sql.Stmt, query string, args .
 	case stmt != nil:
 		return stmt.ExecContext(ctx, args...)
 	default:
+		if cached := q.cachedStmt(ctx, query); cached != nil {
+			return cached.ExecContext(ctx, args...)
+		}
 		return q.db.ExecContext(ctx, query, args...)
 	}
 }
@@ -482,6 +512,9 @@ func (q *Queries) query(ctx context.Context, stmt *sql.Stmt, query string, args 
 	case stmt != nil:
 		return stmt.QueryContext(ctx, args...)
 	default:
+		if cached := q.cachedStmt(ctx, query); cached != nil {
+			return cached.QueryContext(ctx, args...)
+		}
 		return q.db.QueryContext(ctx, query, args...)
 	}
 }
@@ -493,6 +526,9 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 	case stmt != nil:
 		return stmt.QueryRowContext(ctx, args...)
 	default:
+		if cached := q.cachedStmt(ctx, query); cached != nil {
+			return cached.QueryRowContext(ctx, args...)
+		}
 		return q.db.QueryRowContext(ctx, query, args...)
 	}
 }
@@ -500,6 +536,7 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 type Queries struct {
 	db                                   DBTX
 	tx                                   *sql.Tx
+	cache                                stmtCache
 	behaviorByDayStmt                    *sql.Stmt
 	behaviorCountsStmt                   *sql.Stmt
 	createFileStmt                       *sql.Stmt
@@ -517,6 +554,7 @@ type Queries struct {
 	getLastSessionStmt                   *sql.Stmt
 	getMessageStmt                       *sql.Stmt
 	getSessionByIDStmt                   *sql.Stmt
+	hasMessageAtCursorStmt               *sql.Stmt
 	insertBehaviorStmt                   *sql.Stmt
 	insertLimitSnapshotStmt              *sql.Stmt
 	insertTraceSpanStmt                  *sql.Stmt
@@ -532,6 +570,8 @@ type Queries struct {
 	listFilesBySessionStmt               *sql.Stmt
 	listMessagesBySessionStmt            *sql.Stmt
 	listMessagesBySessionFromSummaryStmt *sql.Stmt
+	listMessagesPageBeforeStmt           *sql.Stmt
+	listMessagesPageLatestStmt           *sql.Stmt
 	listSessionReadFilesStmt             *sql.Stmt
 	listSessionsStmt                     *sql.Stmt
 	listUserMessagesBySessionStmt        *sql.Stmt
@@ -577,6 +617,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getLastSessionStmt:                   q.getLastSessionStmt,
 		getMessageStmt:                       q.getMessageStmt,
 		getSessionByIDStmt:                   q.getSessionByIDStmt,
+		hasMessageAtCursorStmt:               q.hasMessageAtCursorStmt,
 		insertBehaviorStmt:                   q.insertBehaviorStmt,
 		insertLimitSnapshotStmt:              q.insertLimitSnapshotStmt,
 		insertTraceSpanStmt:                  q.insertTraceSpanStmt,
@@ -592,6 +633,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listFilesBySessionStmt:               q.listFilesBySessionStmt,
 		listMessagesBySessionStmt:            q.listMessagesBySessionStmt,
 		listMessagesBySessionFromSummaryStmt: q.listMessagesBySessionFromSummaryStmt,
+		listMessagesPageBeforeStmt:           q.listMessagesPageBeforeStmt,
+		listMessagesPageLatestStmt:           q.listMessagesPageLatestStmt,
 		listSessionReadFilesStmt:             q.listSessionReadFilesStmt,
 		listSessionsStmt:                     q.listSessionsStmt,
 		listUserMessagesBySessionStmt:        q.listUserMessagesBySessionStmt,

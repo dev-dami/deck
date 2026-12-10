@@ -374,3 +374,129 @@ func (q *Queries) UpdateMessage(ctx context.Context, arg UpdateMessageParams) er
 	)
 	return err
 }
+
+const hasMessageAtCursor = `-- name: HasMessageAtCursor :one
+SELECT EXISTS(
+    SELECT 1
+    FROM messages
+    WHERE id = ? AND session_id = ? AND created_at = ?
+)
+`
+
+type HasMessageAtCursorParams struct {
+	ID        string `json:"id"`
+	SessionID string `json:"session_id"`
+	CreatedAt int64  `json:"created_at"`
+}
+
+func (q *Queries) HasMessageAtCursor(ctx context.Context, arg HasMessageAtCursorParams) (int64, error) {
+	row := q.queryRow(ctx, q.hasMessageAtCursorStmt, hasMessageAtCursor, arg.ID, arg.SessionID, arg.CreatedAt)
+	var exists int64
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listMessagesPageLatest = `-- name: ListMessagesPageLatest :many
+SELECT id, session_id, role, parts, model, created_at, updated_at, finished_at, provider, is_summary_message, prism_model_id, prism_model_name, prism_hypercredit_savings, prism_dollar_savings
+FROM messages
+WHERE session_id = ?
+ORDER BY created_at DESC, id DESC
+LIMIT ?
+`
+
+type ListMessagesPageLatestParams struct {
+	SessionID string `json:"session_id"`
+	Limit     int64  `json:"limit"`
+}
+
+func (q *Queries) ListMessagesPageLatest(ctx context.Context, arg ListMessagesPageLatestParams) ([]Message, error) {
+	rows, err := q.query(ctx, q.listMessagesPageLatestStmt, listMessagesPageLatest, arg.SessionID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Message, 0, min(arg.Limit, 256))
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.Role,
+			&i.Parts,
+			&i.Model,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.FinishedAt,
+			&i.Provider,
+			&i.IsSummaryMessage,
+			&i.PrismModelID,
+			&i.PrismModelName,
+			&i.PrismHypercreditSavings,
+			&i.PrismDollarSavings,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMessagesPageBefore = `-- name: ListMessagesPageBefore :many
+SELECT id, session_id, role, parts, model, created_at, updated_at, finished_at, provider, is_summary_message, prism_model_id, prism_model_name, prism_hypercredit_savings, prism_dollar_savings
+FROM messages
+WHERE session_id = ?
+  AND (created_at, id) < (?, ?)
+ORDER BY created_at DESC, id DESC
+LIMIT ?
+`
+
+type ListMessagesPageBeforeParams struct {
+	SessionID string `json:"session_id"`
+	CreatedAt int64  `json:"created_at"`
+	ID        string `json:"id"`
+	Limit     int64  `json:"limit"`
+}
+
+func (q *Queries) ListMessagesPageBefore(ctx context.Context, arg ListMessagesPageBeforeParams) ([]Message, error) {
+	rows, err := q.query(ctx, q.listMessagesPageBeforeStmt, listMessagesPageBefore, arg.SessionID, arg.CreatedAt, arg.ID, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := make([]Message, 0, min(arg.Limit, 256))
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.SessionID,
+			&i.Role,
+			&i.Parts,
+			&i.Model,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.FinishedAt,
+			&i.Provider,
+			&i.IsSummaryMessage,
+			&i.PrismModelID,
+			&i.PrismModelName,
+			&i.PrismHypercreditSavings,
+			&i.PrismDollarSavings,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

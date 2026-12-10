@@ -12,7 +12,7 @@
   "main": "dist/app/main/main.js",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && tsc -p tsconfig.main.json && node -e \"require('fs').cpSync('../proto/deck/v1/deck.proto', 'dist/app/proto/deck.proto')\"",
+    "build": "vite build && tsc -p tsconfig.main.json && node scripts/compile-proto.mjs",
     "build:deck": "node scripts/build-deck.mjs",
     "dist": "npm run build && npm run build:deck && electron-builder",
     "start": "electron .",

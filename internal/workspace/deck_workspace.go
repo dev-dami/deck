@@ -91,6 +91,7 @@ type DeckWorkspace struct {
 	entries     map[string]entryRef
 	entrySeq    int64      // the last entryRef.N; under mu
 	saveMu      sync.Mutex // one saveEntries at a time
+	themeCache  themeCache
 }
 
 // turn is what is known about one agent's current reply.

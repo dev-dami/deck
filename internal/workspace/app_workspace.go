@@ -87,6 +87,15 @@ func (w *AppWorkspace) ListMessages(ctx context.Context, sessionID string) ([]me
 	return w.app.Messages.List(ctx, sessionID)
 }
 
+// ListMessagesPage fetches a single keyset-paginated slice of messages from
+// SQLite after draining any buffered streaming deltas.
+func (w *AppWorkspace) ListMessagesPage(ctx context.Context, sessionID string, beforeCreatedAt int64, beforeID string, hasBefore bool, limit int) ([]message.Message, bool, error) {
+	if err := w.app.Messages.FlushAll(ctx); err != nil {
+		return nil, false, err
+	}
+	return w.app.Messages.ListPage(ctx, sessionID, beforeCreatedAt, beforeID, hasBefore, limit)
+}
+
 func (w *AppWorkspace) ListUserMessages(ctx context.Context, sessionID string) ([]message.Message, error) {
 	return w.app.Messages.ListUserMessages(ctx, sessionID)
 }

@@ -75,10 +75,73 @@ export function loginShellPath(env: NodeJS.ProcessEnv = process.env): Promise<st
   return runPromise(loginShellPathEffect(env));
 }
 
+// The PATH the engine can use immediately, without waiting for a login
+// shell: the app's own PATH plus the well-known install folders.
+export function immediateEnginePath(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
+  return mergePath(env["PATH"], wellKnownDirs(home).join(delimiter));
+}
+
 // The PATH the engine runs with: the app's own, the login shell's, then
 // the well-known folders.
 export function enginePath(env: NodeJS.ProcessEnv = process.env): Promise<string> {
   return runPromise(
     loginShellPathEffect(env).pipe(Effect.map((login) => mergePath(env["PATH"], login ?? undefined, wellKnownDirs().join(delimiter)))),
   );
+}
+
+export interface EnginePath {
+  readonly immediate: string;
+  // Starts resolving the login shell's PATH in the background if not already
+  // started. Safe to call multiple times.
+  warm(): void;
+  // Resolves the full PATH including the login shell.
+  full(): Promise<string>;
+  // Returns immediately when the login shell already finished or when an
+  // agent CLI is already discoverable on the immediate PATH (warming the
+  // login shell in the background); otherwise waits for the login shell so
+  // Dock/launcher starts with custom PATH managers (nvm, mise, asdf) still
+  // find installed CLIs.
+  forEngine(hasKnownCli: (path: string) => boolean): Promise<string>;
+}
+
+export function createEnginePath(
+  env: NodeJS.ProcessEnv = process.env,
+  loadLogin: () => Promise<string | null> = () => loginShellPath(env),
+  home: string = homedir(),
+): EnginePath {
+  const immediate = immediateEnginePath(env, home);
+  const wellKnown = wellKnownDirs(home).join(delimiter);
+  let pending: Promise<string> | null = null;
+  let resolved: string | null = null;
+
+  const full = (): Promise<string> => {
+    if (resolved !== null) return Promise.resolve(resolved);
+    if (pending === null) {
+      pending = loadLogin()
+        .catch(() => null)
+        .then((login) => {
+          resolved = mergePath(env["PATH"], login ?? undefined, wellKnown);
+          return resolved;
+        });
+    }
+    return pending;
+  };
+
+  return {
+    immediate,
+    warm: () => {
+      void full();
+    },
+    full,
+    forEngine: (hasKnownCli) => {
+      if (resolved !== null) return Promise.resolve(resolved);
+      if (hasKnownCli(immediate)) {
+        // Defer background shell probe off the current turn so execFile fork
+        // does not add latency to the engine spawn call.
+        setImmediate(() => void full());
+        return Promise.resolve(immediate);
+      }
+      return full();
+    },
+  };
 }

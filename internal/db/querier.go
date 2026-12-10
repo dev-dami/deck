@@ -27,6 +27,7 @@ type Querier interface {
 	GetLastSession(ctx context.Context) (Session, error)
 	GetMessage(ctx context.Context, id string) (Message, error)
 	GetSessionByID(ctx context.Context, id string) (Session, error)
+	HasMessageAtCursor(ctx context.Context, arg HasMessageAtCursorParams) (int64, error)
 	InsertBehavior(ctx context.Context, arg InsertBehaviorParams) error
 	InsertLimitSnapshot(ctx context.Context, arg InsertLimitSnapshotParams) error
 	InsertTraceSpan(ctx context.Context, arg InsertTraceSpanParams) error
@@ -53,6 +54,8 @@ type Querier interface {
 	// created_at has one-second resolution, so a few messages preceding the
 	// summary can come back too; the caller slices from the summary by ID.
 	ListMessagesBySessionFromSummary(ctx context.Context, arg ListMessagesBySessionFromSummaryParams) ([]Message, error)
+	ListMessagesPageBefore(ctx context.Context, arg ListMessagesPageBeforeParams) ([]Message, error)
+	ListMessagesPageLatest(ctx context.Context, arg ListMessagesPageLatestParams) ([]Message, error)
 	ListSessionReadFiles(ctx context.Context, sessionID string) ([]ReadFile, error)
 	ListSessions(ctx context.Context) ([]Session, error)
 	// Backs prompt history, which steps back one entry at a time.
