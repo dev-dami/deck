@@ -1,6 +1,8 @@
-# Deck desktop
+# Deck desktop (legacy Gio client)
 
-The native Deck app, built with [Gio](https://gioui.org) (pure Go, no webview). It is a window over the `deck` CLI: for each open project it runs `deck serve --rpc` and talks to it over gRPC on a local socket (`proto/deck/v1`).
+> Note (v5.0.0): [`desktop-shell/`](../desktop-shell/README.md) (Electron) is the primary Deck desktop application. This `desktop/` module is the legacy/experimental pure-Go [Gio](https://gioui.org) client.
+
+A native Deck client built with [Gio](https://gioui.org) (pure Go, no webview). It is a window over the `deck` CLI: for each open project it runs `deck serve --rpc` and talks to it over gRPC on a local socket (`proto/deck/v1`).
 
 ```
 go run . [project dir...]

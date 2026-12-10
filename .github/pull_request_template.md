@@ -7,8 +7,8 @@
 - [ ] `go build ./...`, `go vet ./...` and `go test ./...` pass
 - [ ] `gofmt -l .` prints nothing
 - [ ] No credentials, tokens, account identifiers, usernames, hostnames or other personal data in fixtures, recordings, golden files or this description
-- [ ] Docs are updated where behavior changed (README, CONTRIBUTING, or the in-app help)
-- [ ] The change keeps the rules in CONTRIBUTING.md ("Playing by the rules"): no credential reads, no direct model API calls, no self-approval, and `internal/guard` still passes without changes to weaken it
+- [ ] Docs are updated where behavior changed (README, CONTRIBUTING, or `docs/`)
+- [ ] The change keeps the rules in CONTRIBUTING.md ("Playing by the rules"): no credential reads, no direct model API calls, no self-approval, and `internal/deck/guard` still passes without changes to weaken it
 
 ## Notes for the reviewer
 

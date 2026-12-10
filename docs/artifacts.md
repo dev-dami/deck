@@ -1,6 +1,6 @@
 # Artifacts in Deck
 
-Ask Claude or Codex to create a document, diagram or small app as a Deck artifact.
+Ask your agent (Claude, Codex, OpenCode or Antigravity; Pi runs via `pi-acp`, which does not forward Deck's MCP ops) to create a document, diagram or small app as a Deck artifact.
 For example: “Create a React pricing calculator as an artifact, with monthly and annual billing.”
 
 The desktop opens new artifacts beside the conversation. Click an artifact's card in chat to reopen it, or choose **Artifacts** in the side panel. Ask either agent for changes; each successful edit saves a new revision.
@@ -15,3 +15,5 @@ Supported formats are Markdown, HTML with local CSS/JavaScript/JSON/SVG files, S
 Artifacts run offline in an isolated view with no Deck IPC, Node or host filesystem access. Creating, editing and restoring source are unavailable in plan mode; saved source and diagnostics remain readable.
 
 For agent authors, discover `artifact.create`, `artifact.update`, `artifact.restore`, `artifact.list`, `artifact.revisions` and `artifact.read` through Deck's search tool. Updates require the current `base_revision`; stale edits return a conflict so another agent's changes are preserved. Source reads are paged: pin the returned revision and follow `next_offset` until `eof`.
+
+For desktop clients over gRPC (`proto/deck/v1/deck.proto`), five RPCs back the Artifacts panel—`Artifacts`, `ArtifactRevisions`, `ArtifactRead`, `ArtifactAction` and `ReportArtifactBuild`—and metadata updates stream on `Event.artifact_changed` (field `30`).

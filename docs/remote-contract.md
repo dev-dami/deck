@@ -31,19 +31,19 @@ branch. Builders must satisfy every rule; the tests named in §7 check them.
 |---|---|---|
 | R1 | A global limiter disables all auth after 20 failures from anyone; the server then answers 4401 and the client wipes its token. Twenty `POST /api/v1/pair` from any web page on the desktop log out every phone. | No global lockout. Limits are per source address and per device. A rate-limited or locked-out connection gets its own error (`rate_limited`, close 4429) that the client treats as "wait and retry", never as "forget the token". The client forgets a token only on `revoked` (4403) or `token_invalid` (4401 with that code), both of which the server sends only after a constant-time check of that token. The limiter is consulted *after* a token lookup fails, so a valid token is never blocked by someone else's failures; the per-source lockout is `internal/deck/peer`'s (`lockout.go`), not a second one. |
 | R2 | `cloudflared` is started with a context that is cancelled right after start, so the tunnel dies. | A tunnel's process lives exactly as long as the server: it is started with the server's context, its exit is reported as a server event, and `Close` is the only other thing that stops it. A test starts a fake tunnel program and checks it is alive after the server is up and dead after `Close`. |
-| R3 | Several pairing codes can be live at once; a phone pairs silently; one token works for every project and never expires. | One code at a time, armed by the local person, shown in the TUI or CLI, 5 minutes, replaced by the next; a successful pairing is announced where the code was shown (device name and id), as a `device.paired` event to the TUI and every phone and a line on the `deck remote` console. Device keys are scoped to the install that issued them (`server_id`, random per data dir) and to one project (data dir); a key presented to another project is `token_invalid`. Keys expire after 90 days of no use. |
+| R3 | Several pairing codes can be live at once; a phone pairs silently; one token works for every project and never expires. | One code at a time, armed by the local person, shown in the CLI or desktop app, 5 minutes, replaced by the next; a successful pairing is announced where the code was shown (device name and id), as a `device.paired` event to the desktop app and every phone and a line on the `deck remote` console. Device keys are scoped to the install that issued them (`server_id`, random per data dir) and to one project (data dir); a key presented to another project is `token_invalid`. Keys expire after 90 days of no use. |
 | R4 | 12 MiB may be read before the hello is checked; no cap on connections; the per-address map grows forever. | Before the hello is accepted: read limit 4 KiB, 5-second deadline, at most 4 unauthenticated connections per source and 32 in total, the rest refused at upgrade. After the hello: 12 MiB. Limiter state is pruned on a timer. |
-| R5 | `deck serve`, the device store and the ports collide with the peers feature (`docs/peers-design.md` §8 phase 7 reserves `deck serve` for the headless engine; peers own `~/.deck/peers/`). | The command is `deck remote` (subcommands `pair`, `devices`, `revoke`); the TUI flag is `--remote`. State lives in `<data dir>/remote/` (devices, VAPID keys, push subscriptions), never under `~/.deck/peers/`. Nothing here opens port 7722. The pairing code comes from `peer.NewPairCode`, the per-source lockout is `peer`'s, and the line a person can type instead of scanning is a `peer.Invite` (`deck://pair?v=1&host&port&code&fp&name&exp`, parsed by the page). |
-| R6 | The phone's palette is hard-coded and ignores the TUI theme. | `welcome.server.theme` carries the resolved palette (from `internal/ui/styles` `ExportResolvedPalette`, plus `tone.Tint`/`tone.Mark` per agent kind). The client sets CSS variables from it and has no agent colour of its own; a `theme.changed` event updates it live. |
+| R5 | `deck serve`, the device store and the ports collide with the peers feature (`docs/peers-design.md` §8 phase 7 reserves `deck serve` for the headless engine; peers own `~/.deck/peers/`). | The command is `deck remote` (subcommands `pair`, `devices`, `revoke`); `deck serve --remote` also enables it on the headless engine. State lives in `<data dir>/remote/` (devices, VAPID keys, push subscriptions), never under `~/.deck/peers/`. Nothing here opens port 7722. The pairing code comes from `peer.NewPairCode`, the per-source lockout is `peer`'s, and the line a person can type instead of scanning is a `peer.Invite` (`deck://pair?v=1&host&port&code&fp&name&exp`, parsed by the page). |
+| R6 | The phone's palette is hard-coded and ignores the engine theme. | `welcome.server.theme` carries the resolved palette (from `internal/theme` `ExportResolvedPalette`, plus `Tint`/`Mark` per agent kind). The client sets CSS variables from it and has no agent colour of its own; a `theme.changed` event updates it live. |
 | R7 | The pair route has no Origin or Content-Type check. | `POST /api/v1/pair` requires `Content-Type: application/json`, an `Origin` equal to the page's own origin, and `Sec-Fetch-Site: same-origin` when the browser sends it. |
 | R8 | Behind `tailscale serve` every phone is 127.0.0.1; behind cloudflared any local process can spoof `CF-Connecting-IP`. | The client address used for limits is the socket address, except that a tunnel mode declares the one header it trusts and only for connections from loopback; when the mode gives every client the same address (tailscale), per-device limits carry the load and the per-address limit is widened to the device count. |
 | R9 | `--lan` is plain HTTP: the code and token cross the Wi-Fi in clear. | `--lan` serves HTTPS with a self-signed certificate made once per data dir (`<data dir>/remote/tls.{crt,key}`, 0600, ECDSA P-256, SANs = the LAN addresses, 1 year). Its SHA-256 fingerprint is in the QR and the invite (`fp=`). A page cannot pin a certificate, so the page shows that fingerprint and asks the person to compare it with the one the browser warns about before they accept; the code is never sent until they do. Plain HTTP is loopback only; there is no `--insecure`. |
-| R10 | Any paired device can revoke any other; queue and approval ids are not checked against the session. | A device may revoke itself; revoking others is the CLI's and the TUI's. Every id in a request (approval, queued item, message) must belong to the session named in the request, else `not_found`. |
+| R10 | Any paired device can revoke any other; queue and approval ids are not checked against the session. | A device may revoke itself; revoking others is the CLI's and the desktop app's. Every id in a request (approval, queued item, message) must belong to the session named in the request, else `not_found`. |
 | R11 | `device.revoked` is written without a seq and never decodes; focus is lost on reconnect; `messages.list` drops `more`; `hello.v` is not checked; internal error text and `cwd` reach the phone; a failed send is remembered as sent; the idempotency map is unbounded. | Fixed in the protocol below: every event has a seq; `hello.resume` carries `focus`; `messages.list` returns `{messages, more}`; `hello.v` must be 2 or the server closes 4400; errors carry a code and a short message, never a Go error string; `welcome` carries the project name, never a path; an idempotency key is recorded only after the send succeeded, in a map capped at 256 keys with a 10-minute TTL. |
 | R12 | Outbound text is unbounded; `messages.list` loads the whole session per page; replay can kick a slow phone. | Every string the server sends is capped (text 64 KiB, reasoning 16 KiB, tool output 8 KiB, command 4 KiB, diff 256 KiB) with a `truncated` flag; message pages are read by cursor; replay is written through the same bounded queue as live events. |
 | R13 | `tailscale serve --bg` overwrites the user's 443 config and `off` removes it. | Tailscale mode refuses to start when a `serve` config exists on the port, and restores nothing it did not set. |
 | R14 | Push: endpoint port unchecked, redirects followed, stored endpoints not re-validated; approvals may stay in `waiting`. | Push endpoints are validated on subscribe and again on load (https, known host, port 443, no userinfo); the push HTTP client does not follow redirects; an answered approval leaves the waiting set at once. |
-| R15 | `--allow-yolo` is a server-wide switch: any paired phone can then run anything. | Yolo is a per-device grant, given from the CLI or TUI (`deck remote devices --allow-yolo <id>`), shown in `devices.list`, off for every new device; `mode.set yolo` from a device without it is `yolo_disabled`. |
+| R15 | `--allow-yolo` is a server-wide switch: any paired phone can then run anything. | Yolo is a per-device grant, given from the CLI (`deck remote devices --allow-yolo <id>`), shown in `devices.list`, off for every new device; `mode.set yolo` from a device without it is `yolo_disabled`. |
 | R16 | `Verify` rewrites `devices.json` on every connect under a cross-process lock; a stuck lock logs everyone out; every server polls the file every 3 s. | `Verify` is read-only. Last-seen is written at most once a minute per device, off the connect path. One watcher per process notices revocations (file change, with a 3-second poll as the fallback), and a lock that cannot be taken fails that write, never a connect. |
 | R17 | The WebSocket accepts an empty `Origin`. | The PWA is the only client in v2: the upgrade requires `Origin` equal to the page's own origin, and `/api/v1/pair` the same (R7); there is no header that bypasses it. |
 
@@ -133,7 +133,7 @@ Unchanged from #47 unless noted. Every method that names a session takes
 | `push.subscribe` | `{subscription: {endpoint, keys: {p256dh, auth}}, approvals, done}` | `{}` |
 | `push.unsubscribe` / `push.test` | — | `{}` |
 
-Mode is per session in v2 (the TUI's modes are per thread); `mode.get` without
+Mode is per session in v2 (each thread has its own mode); `mode.get` without
 a session is `invalid`.
 
 ### 3.3 Events
@@ -164,7 +164,9 @@ in the replay path is persisted.
 ### 3.4 Entities
 
 As in #47's `wire.go` with these changes: `Message.parts[].image.name` is a
-display name, never a path; `Approval.agent` is the agent id; every long
+display name, never a path; `Message.turn_end` (optional string: `"done"`,
+`"handoff"`, `"blocked"`, or `"continue"`) records how a finished agent turn
+ended; `Approval.agent` is the agent id; every long
 string field has a sibling `truncated: bool` when cut; `Device` gains
 `expires_at` and `self`; `Session` gains `mode`. The Go types in
 `pkg/remote/wire` and the TypeScript guards in `pkg/remote/web/src/protocol.ts`
@@ -264,16 +266,16 @@ and return `ErrNotFound` for ids outside it; `Queue`, `Roster` and
 out-of-scope token (an I/O error, a contended lock) is never `token_invalid`:
 the socket closes 1011 and the phone keeps its token;
 `Send` returns the new message's id; `Messages` takes a cursor and limit and
-returns `(msgs, more, next, err)` (v1 pages in memory with an opaque
-`created:id` cursor; a real database cursor is a follow-up); `Info` returns
-`Project` (a name) and `Theme`, never `Cwd`; `Events` also yields
-`theme.changed` (v1 notices a theme change by comparing `Theme()` every 5 s,
-there being no config-change event).
+returns `(msgs, more, next, err)` using SQLite keyset paging (`ListMessagesPage`,
+with an opaque `created:id` cursor) rather than loading the whole session in
+memory; `Info` returns `Project` (a name) and `Theme`, never `Cwd`; `Events`
+also yields `theme.changed` (polled every 5 s via cached, versioned
+`ThemeIfChanged` so unchanged themes do not recompute or diff palettes).
 
 Pairing works across processes through files in `<data dir>/remote/`:
 `pair.json` (the armed code's hash and expiry) and `server.json` (the running
 server's advert: url, hosts, port, tls, fingerprint, pid), so `deck remote
-pair` works beside `deck remote` or `deck --remote`. The invite line is
+pair` works beside `deck remote` or `deck serve --remote`. The invite line is
 printed only over `--lan` (an invite needs `fp=`); loopback prints the URL.
 `deck remote devices` takes `--allow-yolo <id>` and `--deny-yolo <id>`. An
 oversized hello may be closed with 1009 by the WebSocket library before the
@@ -345,8 +347,9 @@ exist in the protocol from the start; in v1 `push.status` answers
 `{available: false}` and `tunnel` is `""`.
 
 Out, as follow-up PRs on this contract: cloudflared and tailscale tunnels
-(R2, R8, R13), push (R14), the TUI Remote Control dialog beyond showing the
-pairing code and the paired devices.
+(R2, R8, R13), push (R14), and desktop Remote Control pairing UI beyond
+showing the pairing code and paired devices (the legacy TUI was removed in
+v5.0.0).
 
 ## 9. PR plan
 
@@ -367,9 +370,10 @@ The Deck desktop app does not use the WebSocket above. It runs
 `buf generate`). The server, `pkg/rpc`, is a thin layer over the same
 `remote.Backend` (§4), so both transports drive the same adapter.
 
-- **Transport.** A Unix socket under `<data dir>/run/`, or under the temp
-  dir if that path is too long. It works on Windows 10 1803+ too, and there
-  is no TCP port. The socket is mode 0600 inside a 0700 directory.
+- **Transport.** A Unix socket under `<data dir>/run/` (or under the temp
+  dir if that path is too long) on macOS/Linux, and a named pipe on Windows
+  (`pkg/rpc/socket_windows.go`); there is no TCP port. The Unix socket is
+  mode 0600 inside a 0700 directory.
 - **Handshake.** Once listening, the CLI prints one JSON line on stdout:
   `{"v":1,"sock":…,"token":…,"pid":…,"version":…}`. Every call carries
   `authorization: Bearer <token>`. The token is minted per launch and never
@@ -401,6 +405,16 @@ The Deck desktop app does not use the WebSocket above. It runs
     messages of every thread that is not archived, newest first: up to
     `limit` hits (30 by default, at most 200), each with the text around
     the match.
+  - **Artifacts.** Five unary RPCs manage durable, room-scoped artifacts:
+    `Artifacts` (list metadata, cursor-paged), `ArtifactRevisions` (list
+    revision metadata, cursor-paged), `ArtifactRead` (metadata/manifest/builds
+    or byte-paged source up to 256 KiB per call), `ArtifactAction`
+    (`create`, `update`, `restore` with `base_revision` optimistic concurrency
+    and structured `ArtifactConflict` gRPC `Aborted` details), and
+    `ReportArtifactBuild` (client build/runtime diagnostics). Metadata updates
+    stream on `Event.artifact_changed` (field `30`, `ArtifactSummary`).
+  - **Turn end.** `Message.turn_end` (field `11`) carries `"done"`,
+    `"handoff"`, `"blocked"`, or `"continue"` once an agent turn finishes.
 - **Optional calls.** `Info.capabilities` names the optional methods this
   Deck serves: the room calls (isolate, apply, undo an apply, unisolate,
   revert, undo a revert, archive, unarchive, race), `ListFiles`,

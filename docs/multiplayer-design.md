@@ -1,5 +1,7 @@
 # Deck multiplayer: many agents, subagent trees, peers
 
+> Note (v5.0.0): The Bubbletea TUI (`internal/ui/`) was removed in v5.0.0; Deck now runs as a headless Go engine serving `desktop-shell/` and the phone remote. Historical TUI references below are preserved for design context.
+
 Status: implemented. Phases 1 to 10 (§3 to §8, §10) are built on branch
 feat/agent-pools. What each phase leaves out is listed where it is
 described. It builds on what already ships (verified against `main` at
@@ -34,7 +36,7 @@ calling a model API or reading a credential.
 | Merge semantics | overlap warning | N | diff-bound approval | N | P | rebase | N | capsules + 3-way |
 | Cost / plan limits | ? | N | N | N | N | N | N | Y (routing by headroom) |
 | Local-first | N (hosted "Brain") | Y | P | P | Y | Y | P | Y |
-| Any CLI | Claude, Codex | Claude, Codex | Y | Y | Y | Pi only | Claude only | Claude, Codex, OpenCode, Antigravity |
+| Any CLI | Claude, Codex | Claude, Codex | Y | Y | Y | Pi only | Claude only | Claude, Codex, OpenCode, Antigravity, Pi |
 
 Amoeba (useamoeba.com, v0.1.x, Sep 2026) is the closest product: a
 multiplayer GUI IDE with shared sessions, per-person agent columns,

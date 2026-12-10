@@ -1,5 +1,7 @@
 # Deck peers: team link between Deck instances
 
+> Note (v5.0.0): The Bubbletea TUI (`internal/ui/`) was removed in v5.0.0; Deck now runs as a headless Go engine serving `desktop-shell/` and the phone remote. Historical TUI references below are preserved for design context.
+
 Status: implemented on branch feat/agent-pools. In `internal/deck/peer`: the transport, pairing, pinning, supervisor and `deck peer` commands; `peer.status` with presence; `console.post` and `console.read` team chat with idempotency keys and the outbox; capsule transfer (`sub.closure`/`sub.objects`); code contracts and shared threads (`docs/multiplayer-design.md` §8.4, §8.5); ops contracts (§3) run in the `internal/deck/vsh` sandbox (§4); relaying through a paired Deck (§1); and `deck serve` (§8 step 7). Not built: the full-screen team console (§5; the Team, Chat and Shared panes cover its parts) and the per-peer mirror store of §6 (shared threads are read live instead). The outbox is one file, `~/.deck/peers/outbox.json`, not one per peer.
 
 Decisions:

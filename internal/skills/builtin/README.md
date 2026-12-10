@@ -1,1 +1,1 @@
-Deck ships no built-in skills: its agents (claude, codex, opencode) bring their own.
+Deck embeds built-in skills from this directory into the binary via `internal/skills/embed.go` (under the `deck://skills/` prefix), currently shipping `builtin/jq/SKILL.md` for Deck's built-in `jq` command. Beyond these builtins, Deck discovers project and user skills from its supported agent CLIs (`claude`, `codex`, `opencode`, `agy`, and `pi`).

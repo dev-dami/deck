@@ -20,7 +20,7 @@ Valley from Union Point* (about 1872); Itō Jakuchū, *White Plum Blossoms
 and Moon* (1755); Ogata Kōrin, *Irises at Yatsuhashi* (after 1709). They
 are cropped to the picture and saved as WebP. The page credits each one.
 
-`public/shots/` holds screenshots of the desktop and terminal apps.
+`public/shots/` holds screenshots of the desktop app (along with archived terminal-era shots referenced by the landing page).
 
 The fonts in `app/fonts/` (Instrument Serif, Instrument Sans, JetBrains
 Mono) are under the SIL Open Font License; their licences sit beside them.

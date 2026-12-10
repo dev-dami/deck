@@ -590,8 +590,8 @@ func (w *DeckWorkspace) pump() {
 	}
 }
 
-// syncTitle copies a thread's title (model-written or renamed) onto its Crush
-// session, which is what the sidebar and notices show.
+// syncTitle copies a thread's title (model-written or renamed) onto its SQLite
+// session record, which is what the sidebar and notices show.
 func (w *DeckWorkspace) syncTitle(threadID string) {
 	sid := w.sessionOf(threadID)
 	if sid == "" {

@@ -10,9 +10,9 @@ Thanks for taking the time to help. Deck is small on purpose, and we want it to 
 
 ## Prerequisites
 
-- Go 1.25 or newer, the version in `go.mod`.
+- Go 1.27 or newer, the version in `go.mod`.
 - Git.
-- Optional: the `claude` and `codex` CLIs, if you want to run Deck for real or record live sessions. You do not need them for the normal test suite.
+- Optional: the `claude`, `codex`, `opencode`, `agy` and/or `pi` (`pi-acp`) CLIs, if you want to run Deck for real or record live sessions. You do not need them for the normal test suite.
 
 ## Build, vet and test
 
@@ -32,11 +32,19 @@ go run . --help
 go run . doctor
 ```
 
-Run it in a project folder. The `deck` binary is the headless engine serving the Desktop app (`deck serve --rpc`), teammates and phone remote (`deck serve`, `deck remote`, `deck mobile`), and CLI subcommands (`doctor`, `dirs`, `projects`, `logs`, `session`, `peer`). It drives the `claude`, `codex` and `opencode` CLIs you have installed; `go run . doctor` shows which ones it finds.
+Run it in a project folder. The `deck` binary is the headless engine serving the Desktop app (`deck serve --rpc`), teammates and phone remote (`deck serve`, `deck remote`, `deck mobile`), and CLI subcommands (`doctor`, `dirs`, `projects`, `logs`, `session`, `peer`). It drives the `claude`, `codex`, `opencode`, `agy` and `pi` (`pi-acp`) CLIs you have installed; `go run . doctor` shows which ones it finds.
 
 ## Benchmarks and profiles
 
-The streaming path has benchmarks: `go test ./internal/deck/store/ -bench AppendEntry` (one store, several threads appending), `./internal/message/ -bench TokenToDB` (a delta through `Update` to SQLite), and `./internal/deck/session/ -bench 'ResumeLongLog|ForkLongLog'` (resuming and forking a thread with a 20 MB log). Add `-benchmem`, and `-cpuprofile cpu.out` to see where the time goes.
+The engine and desktop renderer have benchmarks covering the hot paths:
+
+- Store & streaming: `go test ./internal/deck/store/ -bench 'AppendEntry|AppendEntryThreads'` (single and concurrent thread appends)
+- Long-log session ops: `go test ./internal/deck/session/ -bench 'ResumeLongLog|ForkLongLog'` (resuming and forking a thread with a 20 MB log)
+- Message SQLite persistence: `go test ./internal/message/ -bench 'TokenToDB|DeleteSessionMessages'` (delta persistence through `Update` and session message deletion)
+- Remote adapter paging & theme polling: `go test ./pkg/remote/adapter/ -bench 'ListMessagesPage|ThemePoll'` (SQLite keyset message paging and cached `ThemeIfChanged` polling)
+- Desktop renderer: `cd desktop-shell && npx vitest bench --run src/renderer/perf.bench.ts` (session/message reducer, turn building, Markdown parsing and syntax highlighting)
+
+Add `-benchmem`, and `-cpuprofile cpu.out` to Go benchmarks to see where the time goes.
 
 To profile Deck itself, set `DECK_PPROF` to a folder:
 
@@ -75,19 +83,19 @@ Deck should feel calm and dense, like a good editor, not a dashboard.
 - **Dense.** Show the information people need in as few lines as possible.
 - **No boxes.** Do not draw borders or cards around content. Use spacing, indentation and a single accent to group things.
 - **One accent colour.** Everything else is neutral or a muted tint.
-- **Motion is optional.** Every animation must respect `DECK_REDUCED_MOTION`. Animations must stop drawing frames once they reach rest.
-- **Colours come from `internal/theme`.** Do not write colour literals elsewhere. Add a token if you need one, and make sure it works in both the dark and the light theme.
+- **Motion is optional.** Engine config respects `DECK_REDUCED_MOTION=1`; the desktop app (`desktop-shell`) and phone client (`pkg/remote/web`) respect OS `prefers-reduced-motion` and user motion settings. Animations must stop drawing frames once they reach rest.
+- **Colours come from shared themes.** Engine palettes and agent kind tones come from `internal/theme`; the desktop app (`desktop-shell`) and phone remote (`pkg/remote/web`) consume resolved theme tokens and CSS variables rather than scattering colour literals. Add a token when you need one, and make sure it works in both dark and light modes.
 
 ## Playing by the rules
 
 This is the part we will not compromise on.
 
-- Deck launches only the `claude`, `codex` and `opencode` binaries the user has installed, under their own login.
+- Deck launches only the `claude`, `codex`, `opencode`, `agy` and `pi` (`pi-acp`) binaries the user has installed, under their own login.
 - Deck never reads, copies or forwards credential files or OAuth tokens.
-- Deck never calls the Anthropic or OpenAI APIs directly. It talks to the CLIs over their documented structured protocols.
+- Deck never calls model APIs directly. It talks to the CLIs over their documented structured protocols.
 - Agents do not approve their own actions. Every approval goes through the user, via the broker.
 
-The guard test in `internal/guard` enforces the first three points. It fails `go test ./...` if a Go file in this module mentions a credential file, a model API host, or reads `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` from the environment. Pull requests that weaken, skip or work around that test will not be accepted. If you think the guard is wrong for a legitimate case, open an issue and talk to the maintainer before you write any code.
+The guard test in `internal/deck/guard` enforces the first three points. It fails `go test ./...` if a Go file in this module mentions a credential file, a model API host, or reads API-key environment variables from the environment. Pull requests that weaken, skip or work around that test will not be accepted. If you think the guard is wrong for a legitimate case, open an issue and talk to the maintainer before you write any code.
 
 ## Commit style
 

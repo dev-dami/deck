@@ -6,7 +6,7 @@ separate CLI to install. It shows the threads of every open project, the
 agents in each thread and their work, and it runs many agents at once. The
 layout is a sidebar of projects and threads, then the room as panes you
 arrange like tmux: the chat timeline with its composer, the room's views
-(changes, graph, tasks, agents, side chat) and terminals.
+(changes, artifacts, graph, tasks, agents, highlights, side chat) and terminals.
 
 ![The main window](docs/screenshot.png)
 
@@ -27,7 +27,7 @@ default. Use **Pair with a Deck** for a Deck on
 another machine, or when Deck already runs in a terminal and you want to
 watch it from the window too.
 
-## Agent browser and Highlights
+## Agent browser, Artifacts and Highlights
 
 For a project opened locally, the room's **Browser** tab embeds Chromium for
 testing local apps and using websites. Agents can open their own tabs, read
@@ -35,7 +35,7 @@ a page as a compact outline, click, type, choose, press keys, scroll, wait
 and capture images. The first visit to a website requires approval;
 localhost pages are available directly. The tab strip shows each agent's
 mark and hue and, for a moment after it acts, what it is doing
-(`@claude · clicking e12`); a bar under the toolbar says who controls the
+(`claude · clicking e12`); a bar under the toolbar says who controls the
 tab. **Take control** cancels pending agent work and pauses agent actions,
 reads and captures. Use it to sign in yourself; **Release** lets agents
 observe and interact with the page again. Website sign-ins persist across
@@ -43,6 +43,19 @@ app restarts. The existing **Preview** stays separate. The browser requires
 an attached local desktop; paired remote Decks do not provide it. How it
 works, and what it costs with many agents, is under "The agent browser"
 below.
+
+The room's **Artifacts** tab displays saved Markdown, HTML/CSS/JS, SVG and
+React JSX/TSX documents and mini-apps that agents create beside chat
+([docs/artifacts.md](../docs/artifacts.md)). Markdown renders directly in the
+panel; HTML, SVG and React run offline inside a separate, locked
+`WebContentsView` served over `deck-artifact://` with no Deck IPC, Node, host
+filesystem or network access. React JSX/TSX artifacts are bundled offline in a
+dedicated Electron utility process running `esbuild-wasm` (`artifactWorker.ts`
+/ `artifactBuild.ts`) allowing only relative imports plus `react`,
+`react-dom`, `react-dom/client` and `react/jsx-runtime`. The panel provides
+**Preview**, **Source**, **Errors** (build/runtime diagnostics reported back
+via `ReportArtifactBuild`), revision selection with **Restore**, and
+**Download source** (single file or ZIP).
 
 Open **Highlights** from the composer pill or overflow menu. Agents publish
 explicit decisions, blockers and findings, and you can pin an agent message
@@ -104,15 +117,13 @@ Electron with `DECK_DESKTOP_DEV_URL=http://localhost:5173 npm start`.
 The window takes its structure from [T3 Code](https://github.com/pingdotgg/t3code)
 (MIT): the same sidebar, chat, composer, diff panel and settings, with
 Deck's sessions as threads and Deck's agents in place of T3's providers.
-The default look, Apple, is a native Mac window
-([docs/design-apple.md](docs/design-apple.md)): the system font, the
-system blue, hairline separators, a 52px toolbar with a title over a
-subtitle, segmented controls, frosted menus and sheets, and on a Mac the
-system's translucent sidebar material. Your turns are bubbles on the
+The default look preset is **Horizon** (`horizon`: smoked glass over an RGB
+dithered print with the system font), alongside its sister presets (Aurora,
+Dune, Nebula), Liquid Glass ([docs/design-glass.md](docs/design-glass.md)),
+Riso and Stitch, as well as the Apple ([docs/design-apple.md](docs/design-apple.md)),
+Tabletop and T3 themes in the theme catalog. Your turns are bubbles on the
 right; agent replies have no bubble and start with a small mono index
-such as `✳ claude-1` in the agent's hue. Apple follows light and dark.
-Deck's other look, Tabletop (a felt table at night, with warm ink, paper
-text and one amber lamp), and T3's look stay in the theme catalog.
+such as `✳ claude-1` in the agent's hue. Themes follow light and dark.
 
 - **Projects.** As in T3 Code, the sidebar lists the threads of every open
   project together, grouped by project (or in one list, in Settings). The
@@ -152,56 +163,44 @@ text and one amber lamp), and T3's look stay in the theme catalog.
   items need you: a count on macOS and Linux, a dot on Windows. Settings >
   General sets notifications to all, needs you only or none, and the sound
   on or off.
-- **New thread** (Ctrl+N, Cmd+N) opens the empty screen. Three cards there
-  start the message: One agent (`$claude `), Split the work (`$claude
-  $codex `, with the kinds that are installed) and Race agents (`/race `,
-  which opens the race builder). The first message makes the thread, named
-  after its first line. Empty tabs and pages say what shows there and how it gets there.
+- **New thread** (Ctrl+N, Cmd+N) opens the empty screen ("What should we
+  build?"). Pick the thread's lead agent (a kind or a named agent, plus its
+  model and effort) in the composer's agent menu, or open **Start a
+  multi-agent workflow** to pick a built-in workflow (such as plan, build and
+  review, split by area, or race agents). The first message makes the thread,
+  named after its first line. Empty tabs and pages say what shows there and
+  how it gets there.
 - **Chat.** A finished reply folds its tool calls and thinking behind
-  "Worked for …"; the answer stays in view. A tool's output shows its first
+  "Worked for …"; the answer stays in view. Finished agent turns display their
+  `Message.turn_end` state badge (`done`, `handoff`, or `blocked`; `continue`
+  and empty states show no badge). A tool's output shows its first
   40 lines; "Show all" shows the rest. The thread's changed files show
   under the last reply; "Open diff" opens them in the diff panel. The
   timeline follows new messages while you are at the bottom. When you
-  scroll up, it stops, and "Jump to latest" takes you back. A room of more
-  than 200 messages renders only the messages in view; so does a list of
-  more than 200 threads in the sidebar.
-- **Composer.** The strip under the composer holds the mode (Plan, Ask or
-  Yolo; a new thread of a folder on this computer starts in Yolo, where
-  agents run everything without asking) and picks who the message goes
-  to: one chip per agent of the thread, with its glyph, name, context use as a thin ring and a status
-  dot (amber while it works, the warning colour while it waits for an
-  approval). A member shows its role after its name when it came from a
-  profile. Click a chip to address the agent (`$codex-1`), again to take
-  it out; several chips address each. When the
-  engine reports a plan window of the agent's kind over 80% full, the chip
-  shows an amber "limit 85%" tag; its tooltip says when the window resets.
-  The app asks for the limits at most once a minute, and only while the
-  strip shows. While agents work and the prompt is empty, send turns into
-  stop.
+  scroll up, it stops, and "Jump to latest" takes you back. A room with more
+  than 40 messages (`VIRTUAL_AFTER = 40`) renders only the messages in view;
+  so does a list of more than 40 threads in the sidebar.
+- **Composer.** The strip under the composer holds the lead agent menu
+  (`LeadPicker`: the thread's agent or named agent, its model, effort dial,
+  context use, status dot, and an amber "limit 85%" tag when a plan window is
+  over 80% full; limits are queried at most once a minute while the strip
+  shows) and the mode menu (Plan, Ask or Yolo; a new thread of a folder on
+  this computer starts in Yolo, where agents run everything without asking).
+  Every message goes to the thread's lead agent, which spawns subagents and
+  opens sub-threads through Deck ops; there is no `@` addressing for agents
+  ([docs/design/lead-agent-and-subthreads.md](../docs/design/lead-agent-and-subthreads.md)).
+  While agents work and the prompt is empty, send turns into stop.
   - **Modes.** A thread of a folder on this computer starts in Yolo; Plan
     and Ask are in the mode menu, and Ctrl+Shift+Y goes back and forth.
     Opening a room or starting a thread in Yolo plays nothing. When the open
     thread switches to Yolo (the mode chip,
     Ctrl+Shift+Y, `/yolo` or another device), a shockwave crosses the
-    window, as in the terminal, and the Yolo chip keeps a
+    window and the Yolo chip keeps a
     slow rainbow border while the thread stays in Yolo. A click or Escape
     ends the wave. Settings > Appearance > Motion follows the system by
     default; Reduced turns the wave off with the rest of the motion, and
     "Play the Yolo effect" turns off the wave alone. Without the wave the
     chip flashes amber.
-  - **`@` agents and people.** Type `@` for "Agents and people": the
-    thread's members by name, the saved profiles (Settings > Agents >
-    Profiles) and, on a team, your teammates, then each kind. Each row
-    shows the glyph in its hue (a profile's own colour, if it has one), the
-    name and the role. `@codex` reaches a free codex
-    or starts one, `@all` every agent, and `@charles` starts the agent of
-    the profile named charles (a later `@charles` reaches the same one).
-    Nothing typed starts a second agent or a race: `@codex+`, `@codex*`
-    and `@codex×3` are plain text, and a line over the composer says so
-    and points to `/race`. `$`
-    is the older sigil and still works everywhere: `$` opens the agents
-    alone and inserts `$codex`. A Deck from before named agents reads only
-    `$`; there `@` keeps picking files and the placeholder says `$`.
   - **Slash commands.** Type `/` at the start of the message for the
     commands: `/plan`, `/ask` and `/yolo` set the mode (Yolo asks
     first when Settings > General > "Confirm Yolo mode" is on; it is off
@@ -213,11 +212,12 @@ text and one amber lamp), and T3's look stay in the theme catalog.
     by name and path; the pick goes in as a path in backticks, the same
     text an `@` file pick inserted before, so the agents read what they
     always did. `@` before something path-like (it holds a `/` or ends in
-    `.ext`, as in `@src/` or `@main.go`) still opens the files. A local Deck
+    `.ext`, as in `@src/` or `@main.go`) also opens the file picker. A local Deck
     that serves `ListFiles` adds the other files of the room's tree after
     the changed ones (up to 20, through the repository's ignore rules). The
     app asks once the typing stops for 120 ms, and only the latest answer
-    shows.
+    shows. (Against older engines predating the lead-agent model, legacy `@`
+    and `$` agent pickers remain supported.)
   - **Queue or steer.** While an agent works, Enter queues the message
     until its turn ends, and Ctrl+Enter steers it into the running turn. A
     line in the strip and the send button's tooltip say which. With
@@ -252,13 +252,15 @@ text and one amber lamp), and T3's look stay in the theme catalog.
   not fit fold into "+N", from the end: teammates first, then idle agents.
   You and the agents that work, wait or failed always show. Click "+N" for
   a list of the folded lanes.
-- **Tasks and agents.** The side panel holds the room's tabs: Changes,
-  Tasks, Agents and Side chat. Changes shows every changed file with line
-  numbers. Tasks shows the messages that wait for a busy agent (send now,
-  edit, move up or down, or cancel), the task board (cancel, retry, steer, apply or discard a
-  worktree result), the orchestration level (also in the composer: Off,
-  Assist, Auto or Full; Settings › Agents sets the one new threads start
-  at), and races. Apply and Discard
+- **Tasks, artifacts and agents.** The side panel holds the room's tabs:
+  Changes, Artifacts, Tasks, Agents, Highlights and Side chat. Changes shows
+  every changed file with line numbers. Artifacts shows saved documents,
+  diagrams and interactive React previews with revision history, diagnostics
+  and source download. Tasks shows the messages that wait for a busy agent
+  (send now, edit, move up or down, or cancel), the task board (cancel, retry,
+  steer, apply or discard a worktree result), the orchestration level (also in
+  the composer: Off, Assist, Auto or Full; Settings › Agents sets the one new
+  threads start at), and races. Apply and Discard
   first show the task's files, with their diff when the work tree is on the
   task's branch, and ask. A race starts two to six agents, of any kinds,
   on one brief, each on a worktree of its own; you keep the best entry. Agents
@@ -385,9 +387,12 @@ text and one amber lamp), and T3's look stay in the theme catalog.
 - **Usage.** Tokens and cost per day, agent and model, the plan's limits,
   a heat map of the last 20 weeks and when you work.
 - **Settings** (the gear, or Ctrl+,): send key, Yolo confirmation, folding,
-  time format, motion and the Yolo effect, light or dark or the system's, the theme (Apple, Tabletop, T3,
-  Tokyo Night, Catppuccin Mocha, Nord, Rosé Pine, Dracula, Solarized Light, GitHub
-  Light) and accent colour (or Graphite), the diff theme (Match app theme, GitHub Dark,
+  time format, motion and the Yolo effect, color mode (deck, light, dark, or
+  system), the art direction / look preset (Horizon default, Aurora, Dune,
+  Nebula, Liquid Glass, Riso, Stitch), the theme (Apple, Tabletop, T3, Tokyo
+  Night, Catppuccin Mocha, Nord, Rosé Pine, Dracula, Solarized Light, GitHub
+  Light)
+  and accent colour (or Graphite), the diff theme (Match app theme, GitHub Dark,
   GitHub Light, One Dark, Dracula, Tokyo Night, Catppuccin Mocha,
   Solarized or Monochrome, with a live preview), unified or split diffs and
   wrap, card or compact thread rows, grouping by project, the agent kinds,
@@ -452,11 +457,15 @@ text and one amber lamp), and T3's look stay in the theme catalog.
 | Script | What it does |
 |---|---|
 | `npm run dev` | Vite dev server for the renderer |
-| `npm run build` | Renderer into `dist/renderer`; main, preload and `deck.proto` into `dist/app` |
+| `npm run build` | Renderer into `dist/renderer`; main, preload, `deck.proto` and precompiled `dist/app/proto/deck.proto.json` (via `scripts/compile-proto.mjs`) into `dist/app` |
 | `npm start` | Electron on the build |
 | `npm test` | Unit tests (Vitest) |
+| `npx vitest bench --run src/renderer/perf.bench.ts` | Renderer performance benchmarks (reducer, turn building, Markdown parsing, syntax highlighting) |
 | `npm run e2e` | Build, then Playwright: the renderer in Chromium over both transports, and the whole app in Electron |
+| `npm run shots` | Build, then capture documentation screenshots via Playwright (`SHOTS=<dir> npm run shots`) |
 | `npm run smoke` | Build, then open the window, check that the app mounts, and quit |
+| `npm run smoke:artifact` | Build main and run the Electron isolated artifact view smoke test (`test/artifact-electron.cjs`) |
+| `npm run smoke:artifact:compiler` | Build main and run the Electron `esbuild-wasm` artifact compiler smoke test (`test/artifact-compiler.cjs`) |
 | `npm run lint` | `tsc --noEmit` for the renderer and for main |
 | `npm run build:deck` | The Deck engine from the repository root into `bin/deck` |
 | `npm run dist` | Build the app and the engine, then package with electron-builder into `release/` |
@@ -522,11 +531,15 @@ renderer (React, sandboxed)                  main process (Node)                
   `windowState.ts` keeps `window.json`; `log.ts` writes the log and keeps
   the app alive after an error; `update.ts` runs electron-updater;
   `launch.ts` reads deck:// links and folder arguments. `preview.ts` probes
-  ports and owns the Preview tab's view. `browser.ts` is the agent browser
+  ports and owns the Preview tab's view. `artifact.ts`, `artifactProtocol.ts`,
+  `artifactHost.ts`, `artifactRuntime.ts`, `artifactWorker.ts` and
+  `artifactBuild.ts` own the isolated Artifact `WebContentsView`, the offline
+  `deck-artifact://` protocol handler and the `esbuild-wasm` compiler utility
+  process. `browser.ts` is the agent browser
   (tabs, ops, approvals), `tabs.ts` its tab budget, `pageControl.ts` what an
   agent does to a page over the DevTools protocol and `outline.ts` the page
-  as text. Menu commands, links, updates and the preview's state reach the
-  window as events, like the rpc stream.
+  as text. Menu commands, links, updates, artifact events and the preview's
+  state reach the window as events, like the rpc stream.
 - `src/preload/preload.ts` exposes `window.deck`: the host methods over IPC,
   the socket, rpc, menu, link, update and notification-click event streams,
   and the path of a
@@ -560,7 +573,8 @@ renderer (React, sandboxed)                  main process (Node)                
   say. The sidebar is `ui/Sidebar.tsx` with `ui/ThreadRow.tsx`,
   `ui/ProjectGroup.tsx` (groups, the project filter, shared rooms) and
   `ui/SidebarFooter.tsx`. `ui/kit/virtual.tsx` renders only the rows in
-  view of a list longer than 200 rows (the timeline and the thread list).
+  view of a list longer than 40 rows (`VIRTUAL_AFTER = 40`, used by the
+  timeline and the thread list).
 - **App state.** `appState.ts` keeps each open project's UI state (open
   thread, panel, unread marks, drafts) outside the React tree, so a switch
   between projects keeps it; drafts also persist in localStorage
@@ -618,6 +632,13 @@ renderer (React, sandboxed)                  main process (Node)                
 - **Search.** `searchMessages` finds words in the messages of every room of
   the project that is not archived, newest first, from Deck's message
   store, without loading the rooms.
+- **Artifacts.** Five unary RPCs (`Artifacts`, `ArtifactRevisions`,
+  `ArtifactRead`, `ArtifactAction`, `ReportArtifactBuild`) plus the
+  `artifact_changed` event (`Event` field 30) back the Artifacts tab. Source
+  reads are paged (`ArtifactRead`), conflicts return structured
+  `ArtifactConflict` status details (`artifactConflict.ts`), and client build
+  or runtime diagnostics are reported back to the engine via
+  `ReportArtifactBuild`.
 - **Capabilities.** `Info.capabilities` names the optional methods. Each
   call above does nothing against a Deck that lacks its method, so the app
   works with an older engine. `Info.clis` lists the agent CLIs Deck looks
@@ -632,9 +653,12 @@ through the `@web` alias: `protocol.ts` (wire types and guards), `rpc.ts`,
 `controller.ts`, `state.ts`, `markdown.ts`, `diff.ts`, `theme.ts` and a few
 small helpers. They are not copied. `bun test` in `pkg/remote/web` checks
 the guards against the fixtures in `pkg/remote/wire/testdata`. A protocol
-change that breaks the desktop fails `npm run lint` here. Main loads the
-gRPC service from `proto/deck/v1/deck.proto` at run time; the build copies
-the file next to it.
+change that breaks the desktop fails `npm run lint` here. `npm run build`
+precompiles `proto/deck/v1/deck.proto` into `dist/app/proto/deck.proto.json`
+via `scripts/compile-proto.mjs` (and copies `deck.proto` beside it); main
+loads the precompiled JSON descriptor lazily with `protobufjs/light`, falling
+back to parsing `deck.proto` with `@grpc/proto-loader` when the JSON
+descriptor is absent.
 
 ## Security
 
@@ -678,6 +702,20 @@ Preview:
   view's session denies every permission and cancels every download.
 - **It ends with the room.** Closing the room or the project, a reload and
   quitting the app destroy the view and its page.
+
+Artifacts:
+
+- **Isolated offline view.** HTML, SVG and React artifacts render in a
+  dedicated `WebContentsView` using an in-memory, locked session
+  (`lockArtifactSession`), `sandbox`, `contextIsolation`, no `nodeIntegration`
+  and no Deck preload/IPC. Content is served exclusively from memory via the
+  custom `deck-artifact://` protocol with a strict CSP; network requests,
+  permissions, downloads and external navigations are blocked.
+- **Offline compilation.** React JSX/TSX artifacts are bundled inside an
+  Electron `utilityProcess` (`artifactWorker.ts`) using `esbuild-wasm` with
+  virtual in-memory files only—no host filesystem access, no npm install and
+  no external imports beyond `react`, `react-dom`, `react-dom/client` and
+  `react/jsx-runtime`.
 
 The agent browser:
 
