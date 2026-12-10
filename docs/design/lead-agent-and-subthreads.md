@@ -1,5 +1,7 @@
 # One lead agent, subagents and sub-threads
 
+> Note (v5.0.0): The Bubbletea TUI (`internal/ui/`) was removed in v5.0.0; Deck now runs as a headless Go engine serving `desktop-shell/` and the phone remote. Historical TUI references below are preserved for design context.
+
 Status: accepted and built, 2026-10-30 (engine, desktop, phone, terminal). Supersedes the user-facing half of
 [agents-and-mentions.md](agents-and-mentions.md): the person no longer
 addresses agents with `@`, and agents no longer hand work to each other with

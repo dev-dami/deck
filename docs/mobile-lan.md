@@ -1,9 +1,9 @@
 # Local Wi-Fi testing (Android)
 
-Use the **LAN** APK (0.1.1, Android code 2) and the companion desktop build
-`.deck/builds/deck-mobile-connect.exe`. The earlier 0.1.0 APK cannot use private
-IPv4 HTTP relay origins. Install the new APK over it; the package and signing
-key are unchanged. Expo Go and USB debugging are not required.
+Use the **LAN** APK built from `apps/mobile` (`5.0.0`, Android version code 4,
+built with `EXPO_PUBLIC_DECK_LAN_HTTP=1`) and the `deck` `v5.0.0` engine binary.
+Install the new APK over any earlier build; the package and signing key are
+unchanged. Expo Go and USB debugging are not required.
 
 This is a trusted-network test configuration. Noise encrypts messages, but
 HTTP exposes relay authentication tokens and metadata. Do not expose this
@@ -11,62 +11,55 @@ development server to the internet or forward its port through your router.
 Wrangler also exposes local development tooling. Native passkeys require a
 verified domain and are not enabled by this LAN setup.
 
-## 1. Update the desktop
+## 1. Connect from the desktop app or headless CLI
 
-Type **`/remote`** in Deck to start the local Wi-Fi relay and daemon, share
-the current project, and show the pairing QR in one step. Existing services
-are reused. Type **`/link`** to link another phone: it shows a fresh QR, starts
-services if necessary, and retains your saved relay settings. If no relay has
-been configured, `/link` sets up LAN access automatically.
+In the Deck desktop app (`desktop-shell`), open **Link Phone** (or Settings →
+Phone) to start the local Wi-Fi relay and daemon, share the current project,
+and show the pairing QR.
 
-The same panel shows status and offers **p** New QR, **d** Disconnect phone,
-**r** Refresh, and **x** Stop remote access. Disconnect asks you to select a
-phone with up/down and confirm with Enter, then press Enter again to revoke
-only that phone; Esc cancels. `/mobile` and older subcommands remain available.
-If the QR will not fit, enlarge the terminal or press **c** and
-paste the private link into the phone app. Separately launched relay/daemon
-processes are reused where possible and are not stopped by this panel.
-
-The equivalent one-step PowerShell command, from your project directory, is:
+From the headless CLI in your project directory, run the one-step connect
+command:
 
 ```powershell
 deck mobile connect --lan --project .
 ```
 
-This replaces the manual setup/relay/daemon/pair sequence below. It still needs
-Node.js and this checkout's installed Worker runtime. The first run locates
-the runtime from the project/executable ancestors; if needed, pass
-`--relay-dir C:\Users\Erioluwa\Downloads\deck\pkg\remote\relay`.
+For browser-based LAN access without the relay/native app, you can also run
+`deck remote --lan` (or `deck serve --remote --lan`) and pair with
+`deck remote pair`.
+
+`deck mobile connect --lan` replaces the manual setup/relay/daemon/pair
+sequence below. It still needs Node.js and this checkout's installed Worker
+runtime. The first run locates the runtime from the project/executable
+ancestors; if needed, pass `--relay-dir C:\path\to\deck\pkg\remote\relay`.
 The location is remembered for later use from other projects. Windows Firewall
 or Wi-Fi client isolation may still require the network checks below.
 
-Close Deck first, then run each command separately in PowerShell:
+To build and install the `deck` binary from source on Windows (close running
+Deck processes first):
 
 ```powershell
+cd C:\path\to\deck
+go build -o deck.exe .
 $deckBin = "$env:LOCALAPPDATA\deck\bin"
-Copy-Item "$deckBin\deck.exe" "$deckBin\deck-before-lan.exe"
-Copy-Item "C:\Users\Erioluwa\Downloads\deck\.deck\builds\deck-mobile-connect.exe" "$deckBin\deck.exe" -Force
+Copy-Item ".\deck.exe" "$deckBin\deck.exe" -Force
+deck --version
 deck mobile setup --help
 ```
 
-Help must include `--allow-lan-http`. To rebuild the companion from source:
-
-```powershell
-cd C:\Users\Erioluwa\Downloads\deck
-go build -o .deck/builds/deck-mobile-connect.exe .
-```
+`deck mobile setup --help` must include `--allow-lan-http`.
 
 ## 2. Start the local relay
 
 Connect both devices to the same trusted Wi-Fi. Use `ipconfig` to find the
 PC's **Wi-Fi IPv4 address**, not a virtual adapter or loopback address. The
-address observed on this machine during verification was `192.168.1.10`;
-replace it below if it has changed.
+address observed on a sample LAN machine is `192.168.1.10`;
+replace it below with your machine's IPv4 address.
 
 In a PowerShell window that you keep open:
 
 ```powershell
-cd C:\Users\Erioluwa\Downloads\deck\pkg\remote\relay
+cd C:\path\to\deck\pkg\remote\relay
 node node_modules/wrangler/bin/wrangler.js dev --local --ip 192.168.1.10 --port 8787
 ```
 
@@ -92,7 +85,7 @@ In another PowerShell window:
 
 ```powershell
 deck mobile setup --allow-lan-http --relay http://192.168.1.10:8787 --name 'My PC'
-deck mobile projects add C:\Users\Erioluwa\Downloads\deck --name 'Deck'
+deck mobile projects add C:\path\to\deck --name 'Deck'
 deck mobile daemon
 ```
 

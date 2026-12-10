@@ -1,5 +1,7 @@
 # Named agents, `@` mentions and `#` context
 
+> Note (v5.0.0): The Bubbletea TUI (`internal/ui/`) was removed in v5.0.0; Deck now runs as a headless Go engine serving `desktop-shell/` and the phone remote. Historical TUI references below are preserved for design context.
+
 Status: accepted, 2026-10-26; the `@` addressing of agents is superseded by
 [lead-agent-and-subthreads.md](lead-agent-and-subthreads.md).
 Deck becomes an agent development environment.

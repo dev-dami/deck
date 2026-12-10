@@ -1,10 +1,14 @@
 # Deploy Deck Mobile
 
-Deck Mobile is a **TypeScript + Preact progressive web app**, built with Bun.
-It runs in a browser and can be installed on a phone's home screen; it is not
-a React Native or Expo app. The desktop app, mobile daemon and CLI are Go.
-The TypeScript Cloudflare Worker uses one SQLite-backed Durable Object per
-computer to relay WebSockets, encrypted mailbox entries, snapshots and push.
+Deck's hosted/LAN mobile web client (`pkg/remote/web`) is a **TypeScript +
+Preact progressive web app**, built with Bun, that runs in a browser and can
+be installed on a phone's home screen. An optional native React Native / Expo
+client also lives in `apps/mobile` (see [apps/mobile/README.md](../apps/mobile/README.md)).
+The primary desktop app (`desktop-shell`) is an Electron app carrying the Go
+headless engine (`deck`), which also provides the mobile daemon and CLI.
+The TypeScript Cloudflare Worker (`pkg/remote/relay`) uses one SQLite-backed
+Durable Object per computer to relay WebSockets, encrypted mailbox entries,
+snapshots and push.
 
 These are deployment instructions, not a record of a completed deployment.
 Live Worker/Go interoperation, real phone pairing, WebAuthn, notification
@@ -167,8 +171,9 @@ deck mobile pair
 
 If an old daemon is already running, restart it after changing configuration.
 Keep `deck mobile pair` running while scanning its single-use QR code. Open
-the project in Deck for its live terminal provider; the daemon can also spawn
-a headless host for shared projects. Do not expose local IPC ports publicly.
+the project in the Deck desktop app (or run `deck serve`) for a live host; the
+daemon can also spawn a headless host for shared projects. Do not expose local
+IPC ports publicly.
 
 After staging verification, `deck mobile install` enables OS autostart;
 `deck mobile uninstall` removes it. OS-specific scheduled task, login and

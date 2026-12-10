@@ -52,8 +52,8 @@ For development with Metro, run `bun run android` and `bun run start` when you
 want to start a development server. Do not use a development client APK as a
 standalone preview: it expects Metro to provide JavaScript.
 
-The checkout is now linked to `@erioluwa-dev/deck-mobile`, project
-`6da6d2a1-0650-421e-a017-f4ef3b57fed0`. After logging in with access to it:
+The checkout is linked to the EAS project configured in `app.config.ts`. After
+logging in with access to it:
 
 ```sh
 bunx eas-cli login
@@ -98,19 +98,19 @@ iOS signing and a native passkey/device run remain platform-specific checks.
 
 ## Current verification limits
 
-The implementation currently passes 40 native logic/storage/crypto-boundary
-tests, TypeScript and Biome checks, Expo dependency validation, and all 21 Expo
-Doctor checks. Android prebuild and Android/iOS production JS exports pass.
-The shared web regression suite passes 585 tests. These host tests exercise
-real Noise handshakes and secure-storage boundaries using injected host
-providers; they do not execute a phone's C++ JSI or SecureStore implementation.
+The native unit suite (`bun run test`, covering 10 test files under `src/` for
+crypto verification, storage boundaries, pairing, offline approvals, tasks,
+diffs, themes and native passkey handling), TypeScript and Biome checks
+(`bun run check`), Expo dependency validation (`bunx expo install --check`),
+`bun run doctor`, and `bun run export:android` validate the JavaScript layer
+and project configuration. Host tests exercise real Noise handshakes and
+secure-storage boundaries using injected host providers; they do not execute a
+phone's C++ JSI or SecureStore implementation.
 
-The local `gradlew.bat assembleRelease` attempt stops because Java/JAVA_HOME
-is missing. EAS cloud compilation and signing subsequently succeeded on
-2026-10-15, producing a standalone Android preview APK:
-[download Deck](https://expo.dev/artifacts/eas/3kdC27S_QbIDLIg7lEYMA7Nzr4CLzbFBDR5FS3N30FU.apk).
-The downloaded archive passes CRC checks and includes its JS bundle and native
-crypto libraries. Installation and runtime acceptance on a phone remain untested.
+Local Gradle builds (`./gradlew assembleRelease`) require Java/JDK and the
+Android SDK; cloud builds can be produced with EAS (`bunx eas-cli build
+--platform android --profile preview`). Exporting JavaScript successfully is
+separate from real-device native module, camera, passkey and runtime checks.
 
 Before release, measure cold startup, long-list scrolling, streaming responses,
 memory and foreground recovery on a release build and a representative phone.
@@ -121,35 +121,31 @@ client. Native FCM/APNs delivery and native background notification actions
 are not implemented by this package; the native app currently uses foreground
 connections and refresh. A preview APK does not automatically add native push.
 
-The development machine used to scaffold this app has no Java/Android SDK or
-ADB, so a local Gradle build, installation and real-device native module checks
-have not been performed. Exporting JavaScript successfully is separate from
-those required device checks.
-
 ## Configuration and branding
 
 ### Local Wi-Fi preview
 
-[Download the LAN APK (0.1.1)](https://expo.dev/artifacts/eas/yKjQULjK5Ow5nGBhFzJ2bo7VskDbPSCkUYadbOkICF0.apk).
-The EAS build completed successfully on 2026-10-16. Follow
-[the local Wi-Fi guide](../../docs/mobile-lan.md) for the companion desktop
-update, relay startup, firewall configuration and QR pairing.
+Follow [the local Wi-Fi guide](../../docs/mobile-lan.md) for the companion
+`deck` v5.0.0 engine setup, relay startup, firewall configuration and QR
+pairing.
 
-The single `preview` EAS profile builds version 0.1.1 (Android version code 2) with
-`EXPO_PUBLIC_DECK_LAN_HTTP=1`. It permits HTTP relay origins only for literal
-private IPv4 addresses (10/8, 172.16/12 and 192.168/16), plus existing loopback
-support. Production/ordinary preview builds retain HTTPS requirements. The
-Android manifest plugin enables HTTP/WS only for this build; it does not
-disable TLS certificate verification. Noise still encrypts messages end to end,
-but relay authentication tokens and connection metadata lack TLS protection:
-use plain-HTTP relays only on a trusted private network. HTTPS relays work too. Native passkeys still
-require a verified domain and signing-certificate association.
+The `preview` EAS profile builds version `5.0.0` (Android version code `4`,
+configured in `app.config.ts`) with `EXPO_PUBLIC_DECK_LAN_HTTP=1`. It permits
+HTTP relay origins only for literal private IPv4 addresses (10/8, 172.16/12
+and 192.168/16), plus existing loopback support. Production/ordinary builds
+retain HTTPS requirements. The Android manifest plugin enables HTTP/WS only
+for LAN-enabled builds; it does not disable TLS certificate verification.
+Noise still encrypts messages end to end, but relay authentication tokens and
+connection metadata lack TLS protection: use plain-HTTP relays only on a
+trusted private network. HTTPS relays work too. Native passkeys still require
+a verified domain and signing-certificate association.
 
-Build with `eas build --platform android --profile preview`. Use the companion
-desktop build, which adds `deck mobile setup --allow-lan-http --relay
-http://YOUR_PC_PRIVATE_IPV4:8787`. Restart the daemon after changing its relay.
-The PC and phone must share a reachable Wi-Fi network, and the relay's port
-must be allowed by Windows Firewall. Guest/client isolation can block access.
+Build with `bunx eas-cli build --platform android --profile preview`. Use the
+`deck` `v5.0.0` binary, which supports `deck mobile setup --allow-lan-http
+--relay http://YOUR_PC_PRIVATE_IPV4:8787` (or `deck mobile connect --lan`).
+Restart the daemon after changing its relay. The PC and phone must share a
+reachable Wi-Fi network, and the relay's port must be allowed by Windows
+Firewall. Guest/client isolation can block access.
 
 `app.config.ts` owns native permissions, association domains and app identity.
 Camera access is used only for QR scanning; Android audio recording permission

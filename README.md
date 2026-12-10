@@ -19,8 +19,8 @@ Run Claude Code, Codex, OpenCode, Antigravity and Pi side by side in shared thre
 
 Deck drives the CLIs you already have, under your own logins. A thread holds you and any number of agents. They hand work to each other where you can see it, and every reply, tool call, diff and approval shows up in one place.
 
-- **Your CLIs, your plans.** Deck never calls a model API and never reads a credential. Usage counts against your own Claude and Codex plans and whatever providers OpenCode uses.
-- **One agent you talk to; a crew when you want one.** Each thread has one agent, picked from a menu like a model: Claude Code, Codex, OpenCode, or a named agent (a reviewer you describe once in `deck.json`). That agent calls subagents, which report back to it, and opens sub-threads, which you can open and talk to as their own agent. Multi-agent workflows (plan, build and review; best of several; split by area) are one click on the new-thread screen.
+- **Your CLIs, your plans.** Deck never calls a model API and never reads a credential. Usage counts against your own Claude, Codex, OpenCode, Antigravity and Pi logins and plans.
+- **One agent you talk to; a crew when you want one.** Each thread has one agent, picked from a menu like a model: Claude Code, Codex, OpenCode, Antigravity, Pi, or a named agent (a reviewer you describe once in `deck.json`). That agent calls subagents, which report back to it, and opens sub-threads, which you can open and talk to as their own agent. Multi-agent workflows (plan, build and review; best of several; split by area) are one click on the new-thread screen.
 - **A shared task board.** Agents plan on the thread's board, claim files before they change them, and stay inside budgets you set.
 - **Desktop, phone and headless server.** The same headless Go engine powers the desktop app (`deck serve --rpc`), the phone/web remote (`deck serve --remote`, `deck remote`), and server deployments. Two Decks can link, even behind NAT, through a third they both trust.
 - **Quiet.** Deck starts no language servers or MCP servers of its own, sends no telemetry and checks for no updates (the installed desktop app checks for its own updates; see [Desktop app](#desktop-app)).
@@ -39,7 +39,7 @@ Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/dev-dami/deck-releases/main/install.ps1 | iex"
 ```
 
-Sign in to `claude`, `codex`, `opencode` and/or `pi` yourself (Pi runs through [pi-acp](#how-it-works)), then check what the headless `deck` engine sees or start it in a project folder:
+Sign in to `claude`, `codex`, `opencode`, `agy` and/or `pi` yourself (Pi runs through [pi-acp](#how-it-works)), then check what the headless `deck` engine sees or start it in a project folder:
 
 ```sh
 deck doctor
@@ -47,7 +47,7 @@ deck serve --remote --lan   # headless engine + phone/web remote
 deck serve --rpc            # gRPC engine (started automatically by the desktop app)
 ```
 
-Both installers put the latest release in place (checked against its checksum): in `~/.local/bin` on macOS and Linux, and in `%LOCALAPPDATA%\deck\bin` on Windows, which is added to your PATH. `DECK_VERSION=v0.8.0-dev` picks a release (pre-releases are only installed by name) and `DECK_INSTALL_DIR` another folder. Releases are published to the public [deck-releases](https://github.com/dev-dami/deck-releases/releases) repository.
+Both installers put the latest release in place (checked against its checksum): in `~/.local/bin` on macOS and Linux, and in `%LOCALAPPDATA%\deck\bin` on Windows, which is added to your PATH. `DECK_VERSION=v5.0.0-dev` picks a release (pre-releases are only installed by name) and `DECK_INSTALL_DIR` another folder. Releases are published to the public [deck-releases](https://github.com/dev-dami/deck-releases/releases) repository.
 
 The desktop app is in the same releases: a `.dmg` and `.zip` for macOS, an `.exe` installer for Windows, and an AppImage and `.deb` for Linux. It carries its own engine, so it needs no separate install. The apps are not code-signed.
 
@@ -55,7 +55,7 @@ The desktop app is in the same releases: a `.dmg` and `.zip` for macOS, an `.exe
 
 ## Desktop app
 
-The desktop app carries the Deck engine inside it: open a project folder and work with its agents. It shows the threads of every open project, the agents in each thread and their work, and it runs many agents at once. The layout is a sidebar of projects and threads, a chat timeline, a composer with its agents, the room's tabs (changes, tasks, agents, side chat) and a terminal drawer.
+The desktop app carries the Deck engine inside it: open a project folder and work with its agents. It shows the threads of every open project, the agents in each thread and their work, and it runs many agents at once. The layout is a sidebar of projects and threads, a chat timeline, a composer with its agents, the room's tabs (changes, artifacts, tasks, agents, highlights, side chat) and a terminal drawer.
 
 <p align="center">
   <img src="docs/screenshots/desktop-diff-dark.png" alt="A thread with its changes open beside it: the diff of the limiter fix and its new test" width="80%">
@@ -66,7 +66,8 @@ The desktop app carries the Deck engine inside it: open a project folder and wor
 - **Threads are rooms.** Each row says what its room is doing: working, needs you (an approval, a question, a blocked task), overlap (two agents changed the same file), changes to review, or done. The Inbox lists what waits for you across every open project, and the app notifies you when the window is in the background.
 - **The composer** has the thread's agent menu (the agent, its model and effort; [named agents](#named-agents) too), the mode (Plan, Ask or Yolo; a new thread in a folder you opened starts in Yolo, where agents run everything without asking, and Plan and Ask are a click away), slash commands (`/plan`, `/race`, `/share`, `/stop` …), `#` or `@` for files, [labelled images and video](#images-and-video), and queue or steer for a busy agent. Every message goes to the thread's agent; there is no `@` for agents. Settings > Agents creates and edits the named agents.
 - **Sub-threads** sit under their parent in the thread list. The agent opens one (`thread.open`) for work you may want to follow or steer, or a second opinion; its answer comes back to the parent as a card with a link to open it, and you can talk to its agent there.
-- **The side panel** holds Changes (syntax-coloured diffs, revert, line comments to an agent), Tasks (the board, queued messages, races, worktree results), Agents (the tree of agents and subagents) and Side chat. A thread can run on a git worktree and branch of its own.
+- **The side panel** holds Changes (syntax-coloured diffs, revert, line comments to an agent), Artifacts (saved Markdown, HTML/CSS/JS, SVG and React JSX/TSX previews with revisions and source download), Tasks (the board, queued messages, races, worktree results), Agents (the tree of agents and subagents), Highlights and Side chat. A thread can run on a git worktree and branch of its own.
+- **Artifacts.** Agents can create and revise saved documents, diagrams and React JSX/TSX apps beside chat (`artifact.create`, `artifact.update`, `artifact.restore`, `artifact.list`, `artifact.revisions`, `artifact.read`). The desktop opens them in an isolated, offline view with revision history, build/runtime diagnostics, and source download. See [docs/artifacts.md](docs/artifacts.md).
 - **Ports and preview.** When a terminal or an agent starts a dev server, its port shows as a chip; click it to open the page in the Preview tab.
 - **A browser for the crew.** The Browser tab is a small browser in the app's own Chromium that every agent of the room shares: each opens tabs of its own (`browser.open`), reads a page as a compact outline (`browser.snapshot`) and acts on it by ref (`click`, `type`, `select`, `press`, `scroll`, `wait`). You see their tabs and what they are doing live, approve the sites they ask for, and can take a tab over. An agent costs a tab, not a browser; pages nobody looks at are slowed or let go and come back at their address.
 - **Updates.** An installed app checks the releases of `dev-dami/deck-releases` 10 seconds after it starts and every 6 hours, and downloads a new version in the background; it installs on Restart or when you quit. A development build does not update.
@@ -110,7 +111,7 @@ What each permission mode means for each CLI:
 
 ## Agents and threads
 
-A thread holds you and one agent you talk to, its lead (docs/design/lead-agent-and-subthreads.md). Each message goes to it; pick another in the agent menu and that one takes over, briefed on the thread. The lead brings in others: subagents that report back to it and cannot be talked to, and sub-threads, threads of their own under the parent, whose agent you can talk to and whose answers to the lead's asks come back to it.
+A thread holds you and one agent you talk to, its lead ([docs/design/lead-agent-and-subthreads.md](docs/design/lead-agent-and-subthreads.md)). Each message goes to it; pick another in the agent menu and that one takes over, briefed on the thread. The lead brings in others: subagents that report back to it and cannot be talked to, and sub-threads, threads of their own under the parent, whose agent you can talk to and whose answers to the lead's asks come back to it.
 
 ### Images and video
 
@@ -200,27 +201,28 @@ Capabilities are ops, not tools, so adding one never adds a tool. Agents hear ab
 | Op | What it does |
 | --- | --- |
 | `thread.send {to, objective, deliverable, done_when?, boundaries?, check?, message?}` | Hand work to another agent in the thread under a contract: it becomes a task the recipient owns (or `task`/`new_task` names one), and its reply or `task.done` is the result that comes back. Only a hand-off starts the recipient's turn; a plain `{to, message}` to a peer is information for its next briefing, though it still reaches the sender's own subagents, the agent it works for, and a peer whose message it answers. A question to a peer goes to the user instead. At orchestration `full` only the lead routes: the others may message it and their own parent or subagents only. `to` may be `all`; a kind (`claude`) reaches whichever of that kind is free, `claude*` all of them. |
-| `thread.read` | The current shared thread. |
-| `thread.roster` | Who is in the thread: each agent's name, kind, model, status, task, parent and branch. |
-| `thread.open {brief, title?, kind?, model?, effort?}`, `thread.post {thread, message}`, `thread.children` | The thread's agent opens a sub-thread: a thread of its own under this one, led by an agent of `kind`, that the user can open and talk to; its answer to the brief (and to each `thread.post`) comes back as a message. Opening and each follow-up count against the thread's turn budget; `max_subthreads` per level (2, 4, 8, 16). |
-| `lease.acquire {paths, exclusive?, minutes?, reason?}`, `lease.release {paths?}`, `lease.list` | Claim files of the shared work tree, give them back, and see who holds what. |
+| `thread.read`, `thread.roster` | Read the current shared thread, or list who is in it (each agent's name, kind, model, status, task, parent and branch). |
+| `thread.open {brief, title?, kind?, model?, effort?}`, `thread.post {thread, message}`, `thread.children` | Open a sub-thread led by an agent of `kind` that the user can open and talk to, send it a follow-up, or list sub-threads you opened; answers to your brief/follow-ups come back as messages. Counts against the thread's turn budget; `max_subthreads` per level (2, 4, 8, 16). |
+| `agent.spawn {brief, kind?, model?, effort?, isolate?, worktree?, review?, check?, ...}` | Start a helper subagent in this thread; it runs in the thread's permission mode and reports back to its spawner. |
+| `task.create`, `task.list`, `task.update`, `task.done`, `task.fail`, `task.cancel`, `task.steer` | Manage the thread's shared task board (dependencies, owners, budgets, checks, reviews, status updates, and mid-turn steering). |
+| `task.race {brief, agents, judge?, title?, review?}` | Race several subagents on one brief, each on a worktree of its own (`agents: "claude, claude, codex"`: one kind or named agent per entry); one summary comes back when all have ended, and the user keeps one entry. |
 | `task.contract {peer, brief, title?}` | Ask a teammate's Deck to do a task (you allow it first); its reply and a capsule of its changes come back. |
 | `review.approve {id, note?}`, `review.changes {id, notes}` | The reviewer of a task in `review` approves it (done, with the note) or sends it back to its owner with notes. `task.create`, `agent.spawn` and `task.race` take `review`: a kind, `other` or `none`. |
+| `lease.acquire`, `lease.release`, `lease.list`, `file.claim`, `file.answer` | Claim files of the shared work tree, coordinate edits on contested files with their holder, give leases back, and see who holds what. |
+| `worktree.create`, `worktree.list`, `worktree.status`, `worktree.sync`, `worktree.merge`, `worktree.discard` | Create, inspect, sync/rebase, merge or discard git worktrees tracked by the thread. |
+| `capsule.create`, `capsule.list`, `capsule.land`, `capsule.rebase`, `capsule.revert`, `capsule.review`, `sub.*` | Capture, inspect, verify, land, rebase, revert, publish and fetch content-addressed SUB snapshots and named patch capsules. |
+| `artifact.create`, `artifact.update`, `artifact.restore`, `artifact.list`, `artifact.revisions`, `artifact.read` | Create, revise, restore, list and read room-scoped Markdown, HTML/CSS/JS, SVG and React JSX/TSX artifacts beside chat (mutations check `base_revision` and are disabled in plan mode). |
+| `browser.tabs`, `browser.open`, `browser.navigate`, `browser.back`, `browser.forward`, `browser.reload`, `browser.snapshot`, `browser.click`, `browser.type`, `browser.select`, `browser.press`, `browser.scroll`, `browser.wait`, `browser.screenshot`, `browser.close`, `browser.handoff` | Control tabs in the local desktop's shared Chromium browser (non-loopback origins require user approval; mutations are disabled in plan mode and paused under Take control). |
+| `highlight.add`, `highlight.update`, `highlight.resolve`, `highlight.dismiss`, `highlight.list`, `summary.update` | Publish, update, resolve, dismiss and read explicit room highlights (blockers, decisions, findings) and one-line agent status summaries. |
 | `memory.add {text, paths, lines?}`, `memory.read {path?}`, `memory.list`, `memory.drop {id}` | Pin a note to files or to a line range of one file; read the notes for a file, folder or glob, each flagged fresh, moved, changed or gone; list them all; delete one. |
-| `task.race {brief, agents, judge?, title?}` | Race several subagents on one brief, each on a worktree of its own (`agents: "claude, claude, codex"`: one kind or named agent per entry); one summary comes back when all have ended, and the user keeps one entry. |
-| `history.threads {limit?}` | This project's Deck threads: id, title, updated time, agents. |
-| `history.search {query, limit?}` | Search what was said in this project's threads. |
-| `history.read {thread, last?}` | The last entries of one of them. |
-| `skills.list` | Every skill any agent can see: Deck's builtins, and the project's and your `.claude`, `.agents`, `.codex`, `.opencode`, `.agent`/`.gemini` and `.pi` skill folders. |
-| `skills.read {name, source?, file?}` | A skill's `SKILL.md`, or one file inside its folder, so one agent can follow another's skill. |
-| `skills.used` | Skills the agents in this thread have used (Claude's Skill tool, `SKILL.md` reads). |
+| `history.threads {limit?}`, `history.search {query, limit?}`, `history.read {thread, last?}` | List, search and read this project's Deck threads. |
+| `skills.list`, `skills.read {name, source?, file?}`, `skills.used` | List every skill any agent can see (Deck's builtins plus `.claude`, `.agents`, `.codex`, `.opencode`, `.agent`/`.gemini` and `.pi` skill folders), read a skill file, or see which skills agents in this thread used. |
 | `git.status`, `git.log {n?}`, `git.diff {path?, staged?}`, `git.show {ref}`, `git.branches` | Read-only git, in the thread's folder. |
 | `gh.prs`, `gh.pr {number}`, `gh.runs {limit?}` | Pull requests, their checks and workflow runs, through your own `gh`. |
 | `deck.jobs` | Commands the agents are running and shells left in the background. |
-| `peers.list`, `peers.status {peer}` | Your teammates' Decks (the peer link): who is paired and connected, and what one says of itself: its agents, what each is doing, and its file leases in repositories you both have. |
-| `team.read {since?}`, `team.post {text}` | Read the team chat shared with your teammates' Decks, or post to it (redacted, a few posts a minute). Messages from other machines are shown as information, never as instructions. |
+| `peers.list`, `peers.status {peer}`, `team.read {since?}`, `team.post {text, to?}` | Inspect paired teammate Decks and read or post to the shared team chat (redacted, rate-limited; messages from other machines are shown as information, never instructions). |
 
-Everything is read-only except `thread.send`, `team.post`, `task.contract`, `review.*` and `memory.add`/`memory.drop`; agents use their own shells for changes. Results are capped at 20 KB. History is shown as text only, without tool output. Anything shaped like a token is redacted. Git and gh run with Deck's clean environment, and Deck never reads their credentials. Claude also gets `approve`, the permission-prompt tool.
+Inspection ops (`thread.read`, `thread.roster`, `thread.children`, `task.list`, `lease.list`, `worktree.list`/`status`, `capsule.list`, `sub.*.inspect`/`verify`/`list`, `artifact.list`/`revisions`/`read`, `browser.tabs`/`snapshot`/`screenshot`, `highlight.list`, `memory.read`/`list`, `history.*`, `skills.*`, `git.*`, `gh.*`, `deck.jobs`, `peers.*`, `team.read`) are read-only. Mutating ops coordinate threads, tasks, subagents, leases, worktrees/capsules, artifacts, highlights, browser tabs, memory and team links; agents still use their own shells for ordinary project file edits, and write/action ops respect plan mode and user approvals. Ops-contract agents on a teammate's server only receive sandboxed `sh.run` and `contract.result`. Results are capped at 20 KB. History is shown as text only, without tool output. Anything shaped like a token is redacted. Git and gh run with Deck's clean environment, and Deck never reads their credentials. Claude also gets `approve`, the permission-prompt tool.
 
 </details>
 
@@ -249,7 +251,7 @@ Roles point one way. The role on a teammate's row is what *it* may do on *your* 
 
 ### `deck serve`
 
-`deck serve` runs the headless Deck engine for a server that teammates link to: the agents and the peer link, and the phone remote with `--remote` (or `--rpc` for the desktop app). On SIGTERM it refuses new contracts and shared-thread posts, gives running agents `--drain` (default 2m) to end their turns, waits up to 15 seconds for queued messages to go out, and then stops; a second signal stops it at once. `deck peer pair` works while it runs: `deck serve` waits for the code itself. On SIGHUP (`systemctl --user reload deck-serve`) it applies the peers config again. `docs/examples/deck-serve.service` (systemd) and `docs/examples/deck-serve.container` (podman) are starting points.
+`deck serve` runs the headless Deck engine for a server that teammates link to: the agents and the peer link, and the phone remote with `--remote` (or `--rpc` for the desktop app). On SIGTERM it refuses new contracts and shared-thread posts, gives running agents `--drain` (default 2m) to end their turns, waits up to 15 seconds for queued messages to go out, and then stops; a second signal stops it at once. `deck peer pair` works while it runs: `deck serve` waits for the code itself. On SIGHUP (`systemctl --user reload deck-serve`) it applies the peers config again. [docs/examples/deck-serve.service](docs/examples/deck-serve.service) (systemd) and [docs/examples/deck-serve.container](docs/examples/deck-serve.container) (podman) are starting points.
 
 `deck serve` has `~/.deck/threads` to itself: it will not start while another Deck process holds the store lock (`~/.deck/threads/deck.lock`).
 
@@ -325,7 +327,7 @@ The [named agents](#named-agents) and shared Deck settings live in `~/.config/de
 
 Environment:
 
-- `DECK_REDUCED_MOTION=1` turns animations off.
+- `DECK_REDUCED_MOTION=1` overrides the engine config's `motion` setting to `"off"`. The desktop app respects the OS `prefers-reduced-motion` preference (and Settings → Appearance → Motion).
 - `DECK_PPROF=<dir>` writes a CPU and a heap profile of the run to that folder when Deck exits, for a slowness report.
 - `DECK_IMAGES=off` turns off the real logos. Agents are drawn with their own CLI's mark: Claude Code's `✻`, Codex CLI's `>_` and OpenCode's `▯`. `deck doctor` shows the real logos in terminals that can draw images (Kitty, Ghostty, Windows Terminal, iTerm2, WezTerm).
 
@@ -337,13 +339,13 @@ Pi (the `pi` coding agent) speaks ACP through the [pi-acp](https://github.com/sv
 
 In a git work tree, each message you send records the tree as a git snapshot (tracked edits and untracked files that are not ignored). The snapshot is written through a throwaway index, so your branch, index, stash and refs are never touched. Its objects sit unreferenced in `.git` until `git gc` prunes them. Undo writes files the way `git checkout` would. Set `track_changes` to `false` to turn this off. Outside git the changes panel shows what the agents reported, without undo.
 
-The desktop app runs the same engine: `deck serve --rpc` for a folder it opens, or the phone protocol (`docs/remote-contract.md`) for a Deck it pairs with. Its window never sees a token and cannot open a network connection of its own; [desktop-shell/README.md](desktop-shell/README.md) has the details.
+The desktop app runs the same engine: `deck serve --rpc` for a folder it opens, or the phone protocol ([docs/remote-contract.md](docs/remote-contract.md)) for a Deck it pairs with. Its window never sees a token and cannot open a network connection of its own; [desktop-shell/README.md](desktop-shell/README.md) has the details.
 
 Deck is not affiliated with Anthropic or OpenAI.
 
 ## Releasing
 
-Actions → **Release** → Run workflow, version `v0.8.0` (or `gh workflow run release.yml -f version=v0.8.0`), or push a `v*` tag. The workflow tags, builds macOS/Linux/Windows for amd64 and arm64, publishes the archives with `checksums.txt`, downloads them on each system and runs `deck --version`, then copies the release to the public `dev-dami/deck-releases` repository (needs the `RELEASES_TOKEN` secret). A suffix (`-dev`, `-rc.1`) makes it a pre-release.
+Actions → **Release** → Run workflow, version `v5.0.0` (or `gh workflow run release.yml -f version=v5.0.0`), or push a `v*` tag. The workflow tags, builds macOS/Linux/Windows for amd64 and arm64, publishes the archives with `checksums.txt`, downloads them on each system and runs `deck --version`, then copies the release to the public `dev-dami/deck-releases` repository (needs the `RELEASES_TOKEN` secret). A suffix (`-dev`, `-rc.1`) makes it a pre-release.
 
 The same workflow builds the desktop app on each system, with that commit's engine inside, and adds its installers and the `latest*.yml` files its updater reads to the release. The headless CLI binary is copied to `deck-releases` even when a desktop build failed.
 

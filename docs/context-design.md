@@ -1,5 +1,7 @@
 # Context handling: current state and a model-agnostic design
 
+> Note (v5.0.0): The Bubbletea TUI (`internal/ui/`) was removed in v5.0.0; Deck now runs as a headless Go engine serving `desktop-shell/` and the phone remote. Historical TUI references below are preserved for design context. (Deck now also supports Pi via `pi-acp` alongside Claude, Codex, OpenCode and Antigravity.)
+
 Status: phases 1-5 implemented where the CLI behaviour could be checked; section 6 lists what is in, and what is left because it rests on **[assume]** facts. Sections 1-3 describe the state before this work. Facts marked **[code]** were verified in the repo, **[help]** come from the installed CLIs' `--help` (Claude's also from its argument parser), **[assume]** are unverified assumptions about external CLIs (`agy`, `codex` and `opencode` were not installed, so their facts are code- and recording-only).
 
 ## 1. Shared pieces

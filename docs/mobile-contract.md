@@ -1,10 +1,10 @@
 # Deck Mobile: the contract (protocol v3 and relay/v1)
 
-Status: v1 draft, 2026-10-14. Two builders work against this file and the
-fixtures in `pkg/remote/wire/testdata/` and nothing else: **A (Go)** writes the
-daemon, relay client and queue; **B (TypeScript)** writes the hosted PWA and
-the relay Worker. The reasoning is in `.deck/plans/deck-mobile.md`; this file
-is what is promised. Anything not written here is the builder's choice.
+Status: v1 draft, 2026-10-14 (updated for v5.0.0). Two builders work against
+this file and the fixtures in `pkg/remote/wire/testdata/` and nothing else:
+**A (Go)** writes the daemon, relay client and queue; **B (TypeScript)** writes
+the hosted PWA and the relay Worker. This file is what is promised; anything
+not written here is the builder's choice.
 
 v3 builds on `docs/remote-contract.md` (v2). Inside the encrypted channel v3
 reuses every v2 frame, method, event and entity (v2 §3) with the deltas in §2.
@@ -173,8 +173,9 @@ Queueable (`QueuedAction.Validate` enforces it): `chat.send`, `session.new`,
 - On wake the daemon drains the whole mailbox, applies cancels, sorts each
   device FIFO by `created_at`, dedups by `qid`, and runs. Delivery is
   at-least-once, effect exactly-once. Mail is acked after the receipt is stored.
-- Attached TUIs show a 30 s veto banner (`QueueVetoWindow`) first; with no TUI
-  the actions run at once.
+- Attached local clients may veto pending actions during the 30 s
+  `QueueVetoWindow` before execution; when no interactive client is attached,
+  queued actions run at once.
 - The computer writes an encrypted `Snapshot` (inbox, pending approvals, last
   50 receipts) to the relay per device, debounced 10 s and whenever the relay
   link comes up. The phone shows it greyed with "offline <age>" from
