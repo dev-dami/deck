@@ -9,7 +9,6 @@ import (
 	"errors"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/catwalk/pkg/catwalk"
 	"github.com/dev-dami/deck/internal/config"
 	"github.com/dev-dami/deck/internal/history"
@@ -58,9 +57,8 @@ const (
 	ConnectionRecovered
 )
 
-// ConnectionEvent is delivered to the TUI as a tea.Msg on degraded and
-// recovered transitions of the client-server link. Local (in-process)
-// workspaces never emit it.
+// ConnectionEvent is delivered on degraded and recovered transitions of a
+// client-server link. Local (in-process) workspaces never emit it.
 type ConnectionEvent struct {
 	State ConnectionState
 	// Err is the most recent failure, set when State is
@@ -181,7 +179,6 @@ type Workspace interface {
 	ListSkills(ctx context.Context) ([]skills.CatalogEntry, error)
 	ReadSkill(ctx context.Context, skillID string) ([]byte, skills.SkillReadResult, error)
 
-	// Events
-	Subscribe(program *tea.Program)
+	// Lifecycle
 	Shutdown()
 }

@@ -5,18 +5,17 @@ package app
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"sync"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/dev-dami/deck/internal/clipboard"
 	"github.com/dev-dami/deck/internal/config"
 	"github.com/dev-dami/deck/internal/db"
 	"github.com/dev-dami/deck/internal/filetracker"
 	"github.com/dev-dami/deck/internal/herdr"
 	"github.com/dev-dami/deck/internal/history"
-	"github.com/dev-dami/deck/internal/log"
 	"github.com/dev-dami/deck/internal/message"
 	"github.com/dev-dami/deck/internal/notify"
 	"github.com/dev-dami/deck/internal/permission"
@@ -51,8 +50,7 @@ type App struct {
 
 	serviceEventsWG *sync.WaitGroup
 	eventsCtx       context.Context
-	events          *pubsub.Broker[tea.Msg]
-	tuiWG           *sync.WaitGroup
+	events          *pubsub.Broker[any]
 
 	// global context and cleanup functions
 	globalCtx          context.Context
@@ -76,7 +74,10 @@ type App struct {
 // caller is responsible for constructing it (typically via
 // skills.NewManager + skills.DiscoverFromConfig).
 func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr *skills.Manager) (*App, error) {
-	q := db.New(conn)
+	q, err := db.Prepare(ctx, conn)
+	if err != nil {
+		return nil, fmt.Errorf("preparing database queries: %w", err)
+	}
 	sessions := session.NewService(q, conn)
 	messages := message.NewService(q)
 	files := history.NewService(q, conn)
@@ -101,9 +102,8 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 
 		config: store,
 
-		events:             pubsub.NewBroker[tea.Msg](),
+		events:             pubsub.NewBroker[any](),
 		serviceEventsWG:    &sync.WaitGroup{},
-		tuiWG:              &sync.WaitGroup{},
 		agentNotifications: pubsub.NewBroker[notify.Notification](),
 		runCompletions:     pubsub.NewBroker[notify.RunComplete](),
 	}
@@ -125,12 +125,15 @@ func New(ctx context.Context, conn *sql.DB, store *config.ConfigStore, skillsMgr
 		Messages:          app.Messages,
 	})
 
-	// Release the shared database connection on shutdown. The pool
-	// closes the underlying *sql.DB when the last reference is released.
+	// Close prepared statements before releasing the shared database
+	// connection on shutdown.
 	dataDir := cfg.Options.DataDirectory
 	app.cleanupFuncs = append(
 		app.cleanupFuncs,
-		func(context.Context) error { return db.Release(dataDir) },
+		func(context.Context) error {
+			_ = q.Close()
+			return db.Release(dataDir)
+		},
 	)
 
 	return app, nil
@@ -148,18 +151,8 @@ func (app *App) Store() *config.ConfigStore {
 
 // Events returns a per-caller subscription channel for application events.
 // Each caller receives its own channel; all callers receive every event.
-func (app *App) Events(ctx context.Context) <-chan pubsub.Event[tea.Msg] {
+func (app *App) Events(ctx context.Context) <-chan pubsub.Event[any] {
 	return app.events.Subscribe(ctx)
-}
-
-// SendEvent publishes a message to all event subscribers.
-func (app *App) SendEvent(msg tea.Msg) {
-	app.events.Publish(pubsub.UpdatedEvent, msg)
-}
-
-// AgentNotifications returns the broker for agent notification events.
-func (app *App) AgentNotifications() *pubsub.Broker[notify.Notification] {
-	return app.agentNotifications
 }
 
 // RunCompletions returns the broker for the authoritative per-run
@@ -204,10 +197,9 @@ func (app *App) setupEvents() {
 }
 
 // subscribe fans a service's event stream into the shared app.events
-// broker on app.serviceEventsWG, re-publishing each upstream event as a
-// tea.Msg. The goroutine exits when ctx is cancelled or the upstream
-// channel closes. It is a generic method (Go 1.27) so it can live in the
-// App namespace while still inferring the upstream event type T.
+// broker on app.serviceEventsWG. The goroutine exits when ctx is cancelled or
+// the upstream channel closes. It is a generic method (Go 1.27) so it can live
+// in the App namespace while still inferring the upstream event type T.
 func (app *App) subscribe[T any](
 	ctx context.Context,
 	name string,
@@ -222,7 +214,7 @@ func (app *App) subscribe[T any](
 					slog.Debug("Subscription channel closed", "name", name)
 					return
 				}
-				app.events.Publish(pubsub.UpdatedEvent, tea.Msg(event))
+				app.events.Publish(pubsub.UpdatedEvent, any(event))
 			case <-ctx.Done():
 				slog.Debug("Subscription cancelled", "name", name)
 				return
@@ -252,46 +244,13 @@ func (app *App) subscribeMustDeliver[T any](
 					slog.Debug("Subscription channel closed", "name", name)
 					return
 				}
-				app.events.PublishMustDeliver(ctx, pubsub.UpdatedEvent, tea.Msg(event))
+				app.events.PublishMustDeliver(ctx, pubsub.UpdatedEvent, any(event))
 			case <-ctx.Done():
 				slog.Debug("Subscription cancelled", "name", name)
 				return
 			}
 		}
 	})
-}
-
-// Subscribe sends events to the TUI as tea.Msgs.
-func (app *App) Subscribe(program *tea.Program) {
-	defer log.RecoverPanic("app.Subscribe", func() {
-		slog.Info("TUI subscription panic: attempting graceful shutdown")
-		program.Quit()
-	})
-
-	app.tuiWG.Add(1)
-	tuiCtx, tuiCancel := context.WithCancel(app.globalCtx)
-	app.cleanupFuncs = append(app.cleanupFuncs, func(context.Context) error {
-		slog.Debug("Cancelling TUI message handler")
-		tuiCancel()
-		app.tuiWG.Wait()
-		return nil
-	})
-	defer app.tuiWG.Done()
-
-	events := app.events.Subscribe(tuiCtx)
-	for {
-		select {
-		case <-tuiCtx.Done():
-			slog.Debug("TUI message handler shutting down")
-			return
-		case ev, ok := <-events:
-			if !ok {
-				slog.Debug("TUI message channel closed")
-				return
-			}
-			program.Send(ev.Payload)
-		}
-	}
 }
 
 // Shutdown performs a graceful shutdown of the application.

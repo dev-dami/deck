@@ -41,14 +41,6 @@ type LimitSnapshot struct {
 	CreatedAt    int64   `json:"created_at"`
 }
 
-type McpDisabledServer struct {
-	Name string `json:"name"`
-}
-
-type McpEnabledServer struct {
-	Name string `json:"name"`
-}
-
 type Message struct {
 	ID                      string          `json:"id"`
 	SessionID               string          `json:"session_id"`

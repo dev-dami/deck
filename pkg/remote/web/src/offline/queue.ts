@@ -20,7 +20,6 @@ import { uuidv7 } from "./uuid";
 const HOUR_MS = 3_600_000;
 
 // What the phone offers (contract §6): 1, 8 or 24 hours; 8 by default.
-export const EXPIRY_CHOICES_MS = [1 * HOUR_MS, 8 * HOUR_MS, 24 * HOUR_MS] as const;
 export const DEFAULT_EXPIRY_MS = 8 * HOUR_MS;
 export const MAX_EXPIRY_MS = 24 * HOUR_MS;
 export const MAX_QUEUED_PER_DEVICE = 20;

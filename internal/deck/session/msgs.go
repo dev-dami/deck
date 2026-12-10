@@ -4,8 +4,6 @@ import (
 	"strconv"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/store"
 )
@@ -116,7 +114,7 @@ type NoticeMsg struct {
 
 // msgFor converts a log entry to the message the live stream carries for it.
 // It returns nil for entries that are not shown (streaming deltas).
-func msgFor(threadID string, e store.Entry) tea.Msg {
+func msgFor(threadID string, e store.Entry) any {
 	switch e.Type {
 	case store.EntryEvent:
 		if e.Delta {

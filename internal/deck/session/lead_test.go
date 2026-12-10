@@ -4,8 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 )
 
@@ -47,7 +45,7 @@ func TestSwitchingTheLeadKeepsTheHistory(t *testing.T) {
 	if n := len(r.claude.prompts("claude")); n != 1 {
 		t.Fatalf("claude got %d prompts after the switch", n)
 	}
-	if r.c.count(func(m tea.Msg) bool {
+	if r.c.count(func(m any) bool {
 		n, ok := m.(NoticeMsg)
 		return ok && strings.Contains(n.Text, "codex took over from claude")
 	}) != 1 {

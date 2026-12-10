@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/store"
 )
 
@@ -138,7 +136,7 @@ func TestTaskChangesAreAnnouncedAndBriefed(t *testing.T) {
 	r, _, claude, codex := taskRig(t)
 	execOK(t, r, claude, "task.create", `{"title":"ship it","owner":"codex"}`)
 	waitFor(t, "TaskChangedMsg", func() bool {
-		return r.c.count(func(m tea.Msg) bool { tm, ok := m.(TaskChangedMsg); return ok && tm.Task.ID == "t1" && tm.From == "" }) == 1
+		return r.c.count(func(m any) bool { tm, ok := m.(TaskChangedMsg); return ok && tm.Task.ID == "t1" && tm.From == "" }) == 1
 	})
 	br := r.m.readThread(codex)
 	if !strings.Contains(br, `task t1 "ship it" created`) {

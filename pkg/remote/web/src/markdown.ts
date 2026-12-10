@@ -145,9 +145,50 @@ function alignOf(cell: string): Align {
   return l && r ? "center" : r ? "right" : l ? "left" : "";
 }
 
-export function parseBlocks(src: string): Block[] {
-  const lines = src.replace(/\r\n?/g, "\n").split("\n");
+interface OpenFence {
+  marker: string;
+  lang: string;
+  bodyOffset: number;
+  lastLineOffset: number;
+}
+
+interface ParseResult {
+  blocks: Block[];
+  safeCount: number;
+  safeOffset: number;
+  openFence: OpenFence | null;
+}
+
+interface ParseCacheEntry extends ParseResult {
+  src: string;
+}
+
+const PARSE_CACHE_SIZE = 4;
+const parseCache: ParseCacheEntry[] = [];
+
+function promoteParse(idx: number): void {
+  if (idx <= 0) return;
+  const entry = parseCache[idx];
+  if (entry === undefined) return;
+  parseCache.splice(idx, 1);
+  parseCache.unshift(entry);
+}
+
+function rememberParse(entry: ParseCacheEntry): void {
+  if (parseCache.length >= PARSE_CACHE_SIZE) parseCache.pop();
+  parseCache.unshift(entry);
+}
+
+function replaceParse(idx: number, entry: ParseCacheEntry): void {
+  parseCache[idx] = entry;
+  promoteParse(idx);
+}
+
+function parseLines(lines: string[], lineStarts: number[] | null): ParseResult {
   const blocks: Block[] = [];
+  let safeCount = 0;
+  let safeOffset = 0;
+  let openFence: OpenFence | null = null;
   let i = 0;
   while (i < lines.length) {
     const line = lines[i] ?? "";
@@ -155,9 +196,11 @@ export function parseBlocks(src: string): Block[] {
       i++;
       continue;
     }
+    const blockStart = i;
     const fence = FENCE_RE.exec(line);
     if (fence?.[1] !== undefined) {
       const marker = fence[1];
+      const lang = fence[2] ?? "";
       const body: string[] = [];
       i++;
       // An unclosed fence is normal while a reply is still streaming.
@@ -165,19 +208,52 @@ export function parseBlocks(src: string): Block[] {
         body.push(lines[i] ?? "");
         i++;
       }
+      const closed = i < lines.length;
       i++;
-      blocks.push({ k: "code", lang: fence[2] ?? "", text: body.join("\n") });
+      blocks.push({ k: "code", lang, text: body.join("\n") });
+      if (lineStarts !== null) {
+        if (!closed) {
+          const bodyOff = lineStarts[blockStart + 1];
+          const lastOff = lineStarts[lines.length - 1];
+          const startOff = lineStarts[blockStart];
+          if (bodyOff !== undefined && lastOff !== undefined && startOff !== undefined) {
+            safeCount = blocks.length - 1;
+            safeOffset = startOff;
+            openFence = { marker, lang, bodyOffset: bodyOff, lastLineOffset: lastOff };
+          }
+        } else {
+          const nextOff = lineStarts[i];
+          if (nextOff !== undefined) {
+            safeCount = blocks.length;
+            safeOffset = nextOff;
+          }
+        }
+      }
       continue;
     }
     const heading = HEADING_RE.exec(line);
     if (heading?.[1] !== undefined) {
       blocks.push({ k: "h", level: heading[1].length, inline: parseInline(heading[2] ?? "") });
       i++;
+      if (lineStarts !== null) {
+        const nextOff = lineStarts[i];
+        if (nextOff !== undefined) {
+          safeCount = blocks.length;
+          safeOffset = nextOff;
+        }
+      }
       continue;
     }
     if (HR_RE.test(line)) {
       blocks.push({ k: "hr" });
       i++;
+      if (lineStarts !== null) {
+        const nextOff = lineStarts[i];
+        if (nextOff !== undefined) {
+          safeCount = blocks.length;
+          safeOffset = nextOff;
+        }
+      }
       continue;
     }
     if (tableAt(lines, i)) {
@@ -192,6 +268,13 @@ export function parseBlocks(src: string): Block[] {
         i++;
       }
       blocks.push({ k: "table", align, head: head.map((c) => parseInline(c)), rows });
+      if (lineStarts !== null && i < lines.length && (lines[i] ?? "").trim() === "") {
+        const afterBlank = lineStarts[i + 1];
+        if (afterBlank !== undefined) {
+          safeCount = blocks.length;
+          safeOffset = afterBlank;
+        }
+      }
       continue;
     }
     if (QUOTE_RE.test(line)) {
@@ -202,7 +285,14 @@ export function parseBlocks(src: string): Block[] {
         inner.push(q[1] ?? "");
         i++;
       }
-      blocks.push({ k: "quote", blocks: parseBlocks(inner.join("\n")) });
+      blocks.push({ k: "quote", blocks: parseLines(inner, null).blocks });
+      if (lineStarts !== null && i < lines.length && (lines[i] ?? "").trim() === "") {
+        const afterBlank = lineStarts[i + 1];
+        if (afterBlank !== undefined) {
+          safeCount = blocks.length;
+          safeOffset = afterBlank;
+        }
+      }
       continue;
     }
     const item = ITEM_RE.exec(line);
@@ -225,6 +315,13 @@ export function parseBlocks(src: string): Block[] {
         items.push({ depth, inline: parseInline(text) });
       }
       blocks.push({ k: "list", ordered, items });
+      if (lineStarts !== null && i < lines.length && (lines[i] ?? "").trim() === "") {
+        const afterBlank = lineStarts[i + 1];
+        if (afterBlank !== undefined) {
+          safeCount = blocks.length;
+          safeOffset = afterBlank;
+        }
+      }
       continue;
     }
     const para: string[] = [];
@@ -244,6 +341,145 @@ export function parseBlocks(src: string): Block[] {
       i++;
     }
     blocks.push({ k: "p", inline: parseInline(para.join("\n")) });
+    if (lineStarts !== null && i < lines.length && (lines[i] ?? "").trim() === "") {
+      const afterBlank = lineStarts[i + 1];
+      if (afterBlank !== undefined) {
+        safeCount = blocks.length;
+        safeOffset = afterBlank;
+      }
+    }
   }
-  return blocks;
+  return { blocks, safeCount, safeOffset, openFence };
+}
+
+function parseTracked(src: string): ParseResult {
+  const lines = src.split("\n");
+  const starts: number[] = new Array<number>(lines.length);
+  let off = 0;
+  for (let i = 0; i < lines.length; i++) {
+    starts[i] = off;
+    off += (lines[i]?.length ?? 0) + 1;
+  }
+  return parseLines(lines, starts);
+}
+
+function extendOpenFence(src: string, entry: ParseCacheEntry, fence: OpenFence): ParseCacheEntry {
+  const { marker, lang, bodyOffset } = fence;
+  let pos = fence.lastLineOffset;
+  let lastLineOffset = pos;
+  while (pos <= src.length) {
+    const nl = src.indexOf("\n", pos);
+    const end = nl < 0 ? src.length : nl;
+    if (src.slice(pos, end).trim().startsWith(marker)) {
+      const closedText = pos > bodyOffset ? src.slice(bodyOffset, pos - 1) : "";
+      const prefix = entry.blocks.slice(0, -1);
+      prefix.push({ k: "code", lang, text: closedText });
+      if (nl < 0) {
+        return {
+          src,
+          blocks: prefix,
+          safeCount: entry.safeCount,
+          safeOffset: entry.safeOffset,
+          openFence: null,
+        };
+      }
+      const restOffset = nl + 1;
+      const rest = parseTracked(src.slice(restOffset));
+      const blocks = prefix.concat(rest.blocks);
+      return {
+        src,
+        blocks,
+        safeCount: prefix.length + rest.safeCount,
+        safeOffset: restOffset + rest.safeOffset,
+        openFence:
+          rest.openFence === null
+            ? null
+            : {
+                marker: rest.openFence.marker,
+                lang: rest.openFence.lang,
+                bodyOffset: restOffset + rest.openFence.bodyOffset,
+                lastLineOffset: restOffset + rest.openFence.lastLineOffset,
+              },
+      };
+    }
+    lastLineOffset = pos;
+    if (nl < 0) break;
+    pos = nl + 1;
+    if (pos === src.length) {
+      lastLineOffset = pos;
+      break;
+    }
+  }
+  const blocks = entry.blocks.slice(0, -1);
+  blocks.push({ k: "code", lang, text: src.slice(bodyOffset) });
+  return {
+    src,
+    blocks,
+    safeCount: entry.safeCount,
+    safeOffset: entry.safeOffset,
+    openFence: { marker, lang, bodyOffset, lastLineOffset },
+  };
+}
+
+export function parseBlocks(src: string): Block[] {
+  if (src === "") return [];
+  let prefixIdx = -1;
+  let prefixLen = -1;
+  for (let i = 0; i < parseCache.length; i++) {
+    const e = parseCache[i];
+    if (e === undefined) continue;
+    if (e.src === src) {
+      promoteParse(i);
+      return e.blocks;
+    }
+    const len = e.src.length;
+    if (
+      src.length > len &&
+      len > prefixLen &&
+      src.charCodeAt(len - 1) === e.src.charCodeAt(len - 1) &&
+      src.startsWith(e.src)
+    ) {
+      prefixIdx = i;
+      prefixLen = len;
+    }
+  }
+  if (prefixIdx >= 0) {
+    const prefixMatch = parseCache[prefixIdx];
+    if (prefixMatch !== undefined && src.indexOf("\r", prefixMatch.src.length) < 0) {
+      if (prefixMatch.openFence !== null) {
+        const next = extendOpenFence(src, prefixMatch, prefixMatch.openFence);
+        replaceParse(prefixIdx, next);
+        return next.blocks;
+      }
+      if (prefixMatch.safeOffset > 0 && prefixMatch.safeOffset <= src.length) {
+        const baseOff = prefixMatch.safeOffset;
+        const tail = parseTracked(src.slice(baseOff));
+        const prefix = prefixMatch.blocks.slice(0, prefixMatch.safeCount);
+        const blocks = prefix.concat(tail.blocks);
+        const next: ParseCacheEntry = {
+          src,
+          blocks,
+          safeCount: prefix.length + tail.safeCount,
+          safeOffset: baseOff + tail.safeOffset,
+          openFence:
+            tail.openFence === null
+              ? null
+              : {
+                  marker: tail.openFence.marker,
+                  lang: tail.openFence.lang,
+                  bodyOffset: baseOff + tail.openFence.bodyOffset,
+                  lastLineOffset: baseOff + tail.openFence.lastLineOffset,
+                },
+        };
+        replaceParse(prefixIdx, next);
+        return blocks;
+      }
+    }
+  }
+  if (src.includes("\r")) {
+    return parseLines(src.replace(/\r\n?/g, "\n").split("\n"), null).blocks;
+  }
+  const res = parseTracked(src);
+  rememberParse({ src, ...res });
+  return res.blocks;
 }

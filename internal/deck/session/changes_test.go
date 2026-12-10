@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/config"
@@ -151,7 +149,7 @@ func TestRevertPutsFilesBackTellsTheAgentsAndCanBeUndone(t *testing.T) {
 		t.Fatalf("keep.txt = %q, want untouched", got)
 	}
 	waitFor(t, "the revert message", func() bool {
-		return r.c.count(func(m tea.Msg) bool {
+		return r.c.count(func(m any) bool {
 			rm, ok := m.(RevertedMsg)
 			return ok && rm.EntryID == rid && rm.Since == "fix a" && !rm.Undo && len(rm.Files) == 1
 		}) == 1

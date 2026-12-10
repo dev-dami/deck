@@ -191,13 +191,6 @@ function chunksOfMessage(m: Message): Chunk[] {
   return got;
 }
 
-// The tool_call ids each message holds.
-function callIds(m: Message): string[] {
-  const out: string[] = [];
-  for (const p of m.parts) if (p.type === "tool_call" && p.id !== undefined) out.push(p.id);
-  return out;
-}
-
 // A result that belongs to a call in another message: Deck stores each in
 // a message of its own.
 interface Pairing {
@@ -213,9 +206,11 @@ export function pairResults(messages: readonly Message[]): Pairing {
   const home = new Map<string, string>();
   const callAgent = new Map<string, string>();
   for (const m of messages) {
-    for (const id of callIds(m)) {
-      home.set(id, m.id);
-      if (m.agent !== undefined) callAgent.set(id, m.agent);
+    for (const p of m.parts) {
+      if (p.type === "tool_call" && p.id !== undefined) {
+        home.set(p.id, m.id);
+        if (m.agent !== undefined) callAgent.set(p.id, m.agent);
+      }
     }
   }
   const results = new Map<string, Part>();
@@ -274,6 +269,223 @@ const sameList = <T>(a: readonly T[], b: readonly T[]) => a.length === b.length 
 // anything else the timeline puts between them (a room note).
 export type TurnRow<R> = R | Message | Turn;
 
+interface TurnsCacheEntry {
+  rows: readonly unknown[];
+  isMessage: (r: never) => boolean;
+  parentOf: (agent: string) => string | null;
+  out: unknown[];
+  pairing: Pairing;
+  lastRowTurnIdx: number;
+  lastAgent: string | null;
+  subs: Map<string, number>;
+  turnIndices: number[];
+}
+
+const TURNS_CACHE_SIZE = 4;
+const turnsCache: TurnsCacheEntry[] = [];
+
+function rememberTurns(entry: TurnsCacheEntry): void {
+  const idx = turnsCache.indexOf(entry);
+  if (idx >= 0) turnsCache.splice(idx, 1);
+  else if (turnsCache.length >= TURNS_CACHE_SIZE) turnsCache.pop();
+  turnsCache.unshift(entry);
+}
+
+function hasToolParts(m: Message): boolean {
+  for (const p of m.parts) {
+    if (p.type === "tool_call" || p.type === "tool_result") return true;
+  }
+  return false;
+}
+
+function sameCallsNoResults(a: Message, b: Message): boolean {
+  let ai = 0;
+  let bi = 0;
+  const ap = a.parts;
+  const bp = b.parts;
+  while (true) {
+    while (ai < ap.length && ap[ai]!.type !== "tool_call") {
+      if (ap[ai]!.type === "tool_result") return false;
+      ai++;
+    }
+    while (bi < bp.length && bp[bi]!.type !== "tool_call") {
+      if (bp[bi]!.type === "tool_result") return false;
+      bi++;
+    }
+    if (ai >= ap.length && bi >= bp.length) return true;
+    if (ai >= ap.length || bi >= bp.length) return false;
+    if (ap[ai]!.id !== bp[bi]!.id) return false;
+    ai++;
+    bi++;
+  }
+}
+
+function prevMatchesCache(prev: ReadonlyMap<string, Turn>, entry: TurnsCacheEntry): boolean {
+  const tis = entry.turnIndices;
+  if (prev.size < tis.length) return false;
+  for (let i = 0; i < tis.length; i++) {
+    const t = entry.out[tis[i]!] as Turn;
+    if (prev.get(t.id) !== t) return false;
+  }
+  return true;
+}
+
+function tryIncrementalTurns<R>(
+  rows: readonly (Message | R)[],
+  isMessage: (r: Message | R) => r is Message,
+  prev: ReadonlyMap<string, Turn> | undefined,
+  parentOf: (agent: string) => string | null,
+): TurnRow<R>[] | null {
+  if (prev === undefined || rows.length === 0) return null;
+  for (const entry of turnsCache) {
+    if (entry.isMessage !== (isMessage as unknown) || entry.parentOf !== parentOf) continue;
+    const oldLen = entry.rows.length;
+    if (oldLen === 0) continue;
+
+    // Fast path 1: in-place tail message update (streaming token delta).
+    if (rows.length === oldLen && entry.lastRowTurnIdx >= 0) {
+      let prefixSame = true;
+      for (let i = 0; i < oldLen - 1; i++) {
+        if (rows[i] !== entry.rows[i]) {
+          prefixSame = false;
+          break;
+        }
+      }
+      if (!prefixSame) continue;
+      if (!prevMatchesCache(prev, entry)) continue;
+      const oldTail = entry.rows[oldLen - 1] as Message | R;
+      const newTail = rows[oldLen - 1]!;
+      if (newTail === oldTail) {
+        rememberTurns(entry);
+        return entry.out.slice() as TurnRow<R>[];
+      }
+      if (!isMessage(oldTail) || !isMessage(newTail)) continue;
+      if (
+        oldTail.role !== "assistant" ||
+        newTail.role !== "assistant" ||
+        oldTail.id !== newTail.id ||
+        oldTail.agent !== newTail.agent ||
+        !sameCallsNoResults(oldTail, newTail)
+      ) {
+        continue;
+      }
+      const oldTurn = entry.out[entry.lastRowTurnIdx] as Turn;
+      const nextMsgs = oldTurn.msgs.slice();
+      nextMsgs[nextMsgs.length - 1] = newTail;
+      let chunks: Chunk[];
+      let paired: Part[];
+      if (!hasToolParts(oldTail) && !hasToolParts(newTail)) {
+        const oldTailLen = chunksOfMessage(oldTail).length;
+        const prefixLen = oldTurn.chunks.length - oldTailLen;
+        const tailChunks = chunksOfMessage(newTail);
+        chunks = new Array<Chunk>(prefixLen + tailChunks.length);
+        for (let i = 0; i < prefixLen; i++) chunks[i] = oldTurn.chunks[i]!;
+        for (let i = 0; i < tailChunks.length; i++) chunks[prefixLen + i] = tailChunks[i]!;
+        paired = oldTurn.paired;
+      } else {
+        const rebuilt = turnChunks(nextMsgs, entry.pairing);
+        chunks = rebuilt.chunks;
+        paired = rebuilt.paired;
+      }
+      const nextTurn: Turn = {
+        k: "turn",
+        id: oldTurn.id,
+        agent: oldTurn.agent,
+        parent: oldTurn.parent,
+        msgs: nextMsgs,
+        paired,
+        chunks,
+        finished: !newTail.finished ? false : oldTurn.finished ? true : nextMsgs.every((m) => m.finished),
+      };
+      const nextOut = entry.out.slice();
+      nextOut[entry.lastRowTurnIdx] = nextTurn;
+      entry.rows = rows;
+      entry.out = nextOut;
+      rememberTurns(entry);
+      return nextOut as TurnRow<R>[];
+    }
+
+    // Fast path 2: single row appended at tail without tool_call/tool_result pairing changes.
+    if (rows.length === oldLen + 1) {
+      let prefixSame = true;
+      for (let i = 0; i < oldLen; i++) {
+        if (rows[i] !== entry.rows[i]) {
+          prefixSame = false;
+          break;
+        }
+      }
+      if (!prefixSame) continue;
+      if (!prevMatchesCache(prev, entry)) continue;
+      const newTail = rows[oldLen]!;
+      if (!isMessage(newTail) || newTail.role !== "assistant") {
+        const nextOut = entry.out.slice();
+        nextOut.push(newTail);
+        const nextSubs = isMessage(newTail) && newTail.role === "user" ? new Map<string, number>() : new Map(entry.subs);
+        entry.rows = rows;
+        entry.out = nextOut;
+        entry.lastRowTurnIdx = -1;
+        entry.subs = nextSubs;
+        rememberTurns(entry);
+        return nextOut as TurnRow<R>[];
+      }
+      if (hasToolParts(newTail)) continue;
+      const agent = agentOf(newTail, entry.pairing, entry.lastAgent);
+      const parent = parentOf(agent);
+      const nextOut = entry.out.slice();
+      const nextSubs = new Map(entry.subs);
+      let targetIdx = -1;
+      if (parent !== null) {
+        const existingIdx = nextSubs.get(agent);
+        if (existingIdx !== undefined) targetIdx = existingIdx;
+      } else {
+        let at = nextOut.length - 1;
+        while (at >= 0 && isTurn(nextOut[at]) && parentOf((nextOut[at] as Turn).agent) === agent) at--;
+        const tail = nextOut[at];
+        if (isTurn(tail) && tail.agent === agent) targetIdx = at;
+      }
+      if (targetIdx >= 0) {
+        const oldTurn = nextOut[targetIdx] as Turn;
+        const nextMsgs = [...oldTurn.msgs, newTail];
+        const { chunks, paired } = turnChunks(nextMsgs, entry.pairing);
+        nextOut[targetIdx] = {
+          k: "turn",
+          id: oldTurn.id,
+          agent: oldTurn.agent,
+          parent: oldTurn.parent,
+          msgs: nextMsgs,
+          paired,
+          chunks,
+          finished: nextMsgs.every((m) => m.finished),
+        } satisfies Turn;
+      } else {
+        targetIdx = nextOut.length;
+        const nextMsgs = [newTail];
+        const { chunks, paired } = turnChunks(nextMsgs, entry.pairing);
+        nextOut.push({
+          k: "turn",
+          id: newTail.id,
+          agent,
+          parent,
+          msgs: nextMsgs,
+          paired,
+          chunks,
+          finished: newTail.finished,
+        } satisfies Turn);
+        entry.turnIndices = [...entry.turnIndices, targetIdx];
+        if (parent !== null) nextSubs.set(agent, targetIdx);
+      }
+      entry.rows = rows;
+      entry.out = nextOut;
+      entry.lastRowTurnIdx = targetIdx;
+      if (parent === null) entry.lastAgent = agent;
+      entry.subs = nextSubs;
+      rememberTurns(entry);
+      return nextOut as TurnRow<R>[];
+    }
+  }
+  return null;
+}
+
 // The rows of a timeline: each run of one agent's messages as one Turn,
 // the result messages folded into the calls they answer; everything else
 // as it was. prev, the last call's turns by id, keeps a turn that did not
@@ -291,32 +503,48 @@ export function buildTurns<R>(
   prev?: ReadonlyMap<string, Turn>,
   parentOf: (agent: string) => string | null = subParent,
 ): TurnRow<R>[] {
-  const messages = rows.filter(isMessage);
+  const fast = tryIncrementalTurns(rows, isMessage, prev, parentOf);
+  if (fast !== null) return fast;
+
+  const messages: Message[] = [];
+  for (const r of rows) if (isMessage(r)) messages.push(r);
   const pairing = pairResults(messages);
   type Open = { k: "open"; agent: string; msgs: Message[] };
   const out: (Message | R | Open)[] = [];
-  const subs = new Map<string, Open>();
+  const subs = new Map<string, { open: Open; idx: number }>();
   const asOpen = (r: unknown) => r as Partial<Open> | undefined;
   let lastAgent: string | null = null;
-  for (const r of rows) {
+  let lastRowTurnIdx = -1;
+  for (let ri = 0; ri < rows.length; ri++) {
+    const r = rows[ri]!;
+    const isLast = ri === rows.length - 1;
     if (!isMessage(r)) {
       out.push(r);
+      if (isLast) lastRowTurnIdx = -1;
       continue;
     }
     if (r.role !== "assistant") {
       if (r.role === "user") subs.clear();
       out.push(r);
+      if (isLast) lastRowTurnIdx = -1;
       continue;
     }
-    if (pairing.consumed.has(r.id)) continue;
+    if (pairing.consumed.has(r.id)) {
+      if (isLast) lastRowTurnIdx = -1;
+      continue;
+    }
     const agent = agentOf(r, pairing, lastAgent);
     if (parentOf(agent) !== null) {
       const open = subs.get(agent);
-      if (open !== undefined) open.msgs.push(r);
-      else {
+      if (open !== undefined) {
+        open.open.msgs.push(r);
+        if (isLast) lastRowTurnIdx = open.idx;
+      } else {
         const o: Open = { k: "open", agent, msgs: [r] };
-        subs.set(agent, o);
+        const idx = out.length;
+        subs.set(agent, { open: o, idx });
         out.push(o);
+        if (isLast) lastRowTurnIdx = idx;
       }
       continue;
     }
@@ -325,12 +553,20 @@ export function buildTurns<R>(
     let at = out.length - 1;
     while (at >= 0 && asOpen(out[at])?.k === "open" && parentOf(asOpen(out[at])!.agent!) === agent) at--;
     const tail = asOpen(out[at]);
-    if (tail?.k === "open" && tail.agent === agent) tail.msgs!.push(r);
-    else out.push({ k: "open", agent, msgs: [r] });
+    if (tail?.k === "open" && tail.agent === agent) {
+      tail.msgs!.push(r);
+      if (isLast) lastRowTurnIdx = at;
+    } else {
+      const idx = out.length;
+      out.push({ k: "open", agent, msgs: [r] });
+      if (isLast) lastRowTurnIdx = idx;
+    }
   }
-  return out.map((r) => {
+  const turnIndices: number[] = [];
+  const built = out.map((r, idx) => {
     const o = r as { k?: string; agent?: string; msgs?: Message[] };
     if (o.k !== "open") return r as TurnRow<R>;
+    turnIndices.push(idx);
     const msgs = o.msgs!;
     const { chunks, paired } = turnChunks(msgs, pairing);
     const id = msgs[0]!.id;
@@ -339,6 +575,20 @@ export function buildTurns<R>(
     if (old !== undefined && old.agent === o.agent && old.parent === parent && sameList(old.msgs, msgs) && sameList(old.paired, paired)) return old;
     return { k: "turn", id, agent: o.agent!, parent, msgs, paired, chunks, finished: msgs.every((m) => m.finished) } satisfies Turn;
   });
+  const subIndices = new Map<string, number>();
+  for (const [k, v] of subs) subIndices.set(k, v.idx);
+  rememberTurns({
+    rows,
+    isMessage: isMessage as unknown as (r: never) => boolean,
+    parentOf,
+    out: built,
+    pairing,
+    lastRowTurnIdx,
+    lastAgent,
+    subs: subIndices,
+    turnIndices,
+  });
+  return built;
 }
 
 export const isTurn = (r: unknown): r is Turn => typeof r === "object" && r !== null && (r as { k?: unknown }).k === "turn";

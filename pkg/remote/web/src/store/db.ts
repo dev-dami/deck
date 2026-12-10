@@ -2,11 +2,6 @@
 // Falls back to memory when IndexedDB is unavailable (workers, private mode,
 // bun tests), so logic stays testable without a browser.
 
-export interface DBValue {
-  // Marker interface: stores keep plain JSON-able records.
-  readonly [key: string]: unknown;
-}
-
 export interface StoreBackend {
   getAll(store: string): Promise<Record<string, unknown>[]>;
   put(store: string, key: string, value: Record<string, unknown>): Promise<void>;

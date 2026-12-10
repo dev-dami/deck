@@ -151,10 +151,19 @@ test("a live approval makes its agent wait", async ({ page }) => {
 test("pages older messages, switches with the palette and makes a session", async ({ page }) => {
   await pair(page);
   await sidebar(page).getByRole("button", { name: "Long history", exact: true }).click();
-  await expect(page.locator(".msg")).toHaveCount(100);
+  const timeline = page.locator(".timeline");
+  await expect(timeline).toHaveAttribute("data-message-count", "100");
+  await expect(page.locator(".msg").last()).toContainText("Note 130");
+  const mounted = await page.locator(".msg").count();
+  expect(mounted).toBeGreaterThan(0);
+  expect(mounted).toBeLessThan(100);
   await page.getByRole("button", { name: "Load older messages" }).click();
-  await expect(page.locator(".msg")).toHaveCount(130);
+  await expect(timeline).toHaveAttribute("data-message-count", "130");
   await expect(page.getByRole("button", { name: "Load older messages" })).toHaveCount(0);
+  await timeline.evaluate((el) => {
+    el.scrollTop = 0;
+  });
+  await expect(page.locator(".msg").first()).toContainText(/Note 1(?!\d)/);
 
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Commands" });

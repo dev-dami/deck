@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
-import { delimiter, isAbsolute, join } from "node:path";
+import { accessSync, constants, existsSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import * as grpc from "@grpc/grpc-js";
-import * as protoLoader from "@grpc/proto-loader";
+import type * as ProtoLoader from "@grpc/proto-loader";
 import { Data, Deferred, Effect, Exit } from "effect";
 import type {
   AgentCli,
@@ -16,7 +17,9 @@ import type {
   StartError,
   BrowserStateResponse,
 } from "../shared/bridge";
+import type { ArtifactConflict } from "../shared/artifacts";
 import { listenNow, RpcError, runFork, runPromise, unrefSleep } from "../shared/effect";
+import { conflictFromStatus } from "./artifactConflict";
 import type { Browser, BrowserRequest } from "./browser";
 
 // The deck binary on PATH, or null.
@@ -119,15 +122,126 @@ const STOP_GRACE_MS = 5_000;
 type DeckClient = grpc.Client & Record<string, (...args: unknown[]) => unknown>;
 type DeckClientCtor = new (address: string, creds: grpc.ChannelCredentials, options?: grpc.ClientOptions) => DeckClient;
 
-// The Deck service from the .proto. Plain objects in and out: field names as
-// written (snake_case), int64 as numbers, oneofs named in `kind`.
+interface ProtobufTypeLike {
+  readonly name: string;
+  fromObject(obj: object): object;
+  encode(msg: object): { finish(): Uint8Array };
+  decode(buf: Uint8Array): object;
+  toObject(msg: object, options: Record<string, unknown>): object;
+}
+
+interface ProtobufMethodLike {
+  resolve(): void;
+  readonly resolvedRequestType: ProtobufTypeLike;
+  readonly resolvedResponseType: ProtobufTypeLike;
+}
+
+interface ProtobufLightLike {
+  Root: {
+    fromJSON(json: Record<string, unknown>): {
+      lookupService(path: string): { readonly methods: Record<string, ProtobufMethodLike> };
+    };
+  };
+}
+
+interface DescriptorMethodMeta {
+  requestStream?: boolean;
+  responseStream?: boolean;
+}
+
+const PROTO_CONVERSION_OPTS = {
+  longs: Number,
+  enums: String,
+  defaults: true,
+  oneofs: true,
+};
+
+const lazyRequire = createRequire(typeof __filename === "string" ? __filename : resolve("package.json"));
+
+// Matches @grpc/proto-loader's camelCase(method.name) for PascalCase RPC names:
+// e.g. "Info" -> "info", "GitCreatePR" -> "gitCreatePr".
+function protoCamelCase(name: string): string {
+  const words = name.match(/[A-Z]+(?=[A-Z][a-z]|\b)|[A-Z]?[a-z]+|[0-9]+/g);
+  if (words === null) return name;
+  return words
+    .map((w, i) => (i === 0 ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join("");
+}
+
+function loadServiceFromJson(jsonText: string): DeckClientCtor {
+  const json = JSON.parse(jsonText) as Record<string, unknown>;
+  const deck = (json["nested"] as Record<string, unknown> | undefined)?.["deck"] as Record<string, unknown> | undefined;
+  const v1 = (deck?.["nested"] as Record<string, unknown> | undefined)?.["v1"] as Record<string, unknown> | undefined;
+  const svcDesc = (v1?.["nested"] as Record<string, unknown> | undefined)?.["Deck"] as Record<string, unknown> | undefined;
+  const methods = svcDesc?.["methods"] as Record<string, DescriptorMethodMeta> | undefined;
+  if (methods === undefined || typeof methods !== "object") {
+    throw new Error("invalid deck.proto.json descriptor: missing deck.v1.Deck methods");
+  }
+
+  let svc: { readonly methods: Record<string, ProtobufMethodLike> } | null = null;
+  const resolveMethod = (name: string): ProtobufMethodLike => {
+    if (svc === null) {
+      const protobuf = lazyRequire("protobufjs/light") as ProtobufLightLike;
+      const root = protobuf.Root.fromJSON(json);
+      svc = root.lookupService("deck.v1.Deck");
+    }
+    const method = svc.methods[name];
+    if (method === undefined) throw new Error(`unknown RPC method ${name}`);
+    method.resolve();
+    return method;
+  };
+
+  const def: Record<string, grpc.MethodDefinition<object, object>> = {};
+  for (const [name, meta] of Object.entries(methods)) {
+    let reqType: ProtobufTypeLike | null = null;
+    let resType: ProtobufTypeLike | null = null;
+    const getReq = (): ProtobufTypeLike => (reqType ??= resolveMethod(name).resolvedRequestType);
+    const getRes = (): ProtobufTypeLike => (resType ??= resolveMethod(name).resolvedResponseType);
+    def[name] = {
+      path: `/deck.v1.Deck/${name}`,
+      requestStream: Boolean(meta.requestStream),
+      responseStream: Boolean(meta.responseStream),
+      originalName: protoCamelCase(name),
+      requestSerialize: (arg: object): Buffer => {
+        const t = getReq();
+        if (Array.isArray(arg)) {
+          throw new Error(`Failed to serialize message: expected object with ${t.name} structure, got array instead`);
+        }
+        return Buffer.from(t.encode(t.fromObject(arg)).finish());
+      },
+      requestDeserialize: (buf: Buffer): object => {
+        const t = getReq();
+        return t.toObject(t.decode(buf), PROTO_CONVERSION_OPTS);
+      },
+      responseSerialize: (arg: object): Buffer => {
+        const t = getRes();
+        if (Array.isArray(arg)) {
+          throw new Error(`Failed to serialize message: expected object with ${t.name} structure, got array instead`);
+        }
+        return Buffer.from(t.encode(t.fromObject(arg)).finish());
+      },
+      responseDeserialize: (buf: Buffer): object => {
+        const t = getRes();
+        return t.toObject(t.decode(buf), PROTO_CONVERSION_OPTS);
+      },
+    };
+  }
+  return grpc.makeGenericClientConstructor(def, "Deck") as unknown as DeckClientCtor;
+}
+
+// The Deck service from the precompiled .proto.json descriptor when present,
+// falling back to parsing the .proto file via @grpc/proto-loader. Plain
+// objects in and out: field names as written (snake_case), int64 as numbers,
+// oneofs named in `kind`.
 export function loadService(protoPath: string): DeckClientCtor {
+  const jsonPath = `${protoPath}.json`;
+  if (existsSync(jsonPath)) {
+    return loadServiceFromJson(readFileSync(jsonPath, "utf8"));
+  }
+  const protoLoader = lazyRequire("@grpc/proto-loader") as typeof ProtoLoader;
   const def = protoLoader.loadSync(protoPath, {
     keepCase: true,
-    longs: Number,
-    enums: String,
-    defaults: true,
-    oneofs: true,
+    ...PROTO_CONVERSION_OPTS,
   });
   const pkg = grpc.loadPackageDefinition(def) as unknown as { deck: { v1: { Deck: DeckClientCtor } } };
   return pkg.deck.v1.Deck;
@@ -154,6 +268,15 @@ export function dial(Service: DeckClientCtor, sock: string, token: string): Deck
   });
 }
 
+// The ArtifactConflict a status carries, when it carries one.
+function conflictOf(err: grpc.ServiceError): ArtifactConflict | null {
+  for (const d of err.metadata?.get("grpc-status-details-bin") ?? []) {
+    const found = typeof d === "string" ? null : conflictFromStatus(d);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
 // One unary call. The gRPC deadline is its timeout (the engine sees it
 // too); interrupting the effect cancels the call.
 export function unaryEffect(client: DeckClient, method: string, request: object, timeoutMs = 120_000): Effect.Effect<unknown, RpcError> {
@@ -165,7 +288,20 @@ export function unaryEffect(client: DeckClient, method: string, request: object,
     }
     const deadline = new Date(Date.now() + timeoutMs);
     const call = fn.call(client, request, { deadline }, (err: grpc.ServiceError | null, value: unknown) => {
-      resume(err !== null ? Effect.fail(new RpcError({ code: err.code, message: err.details || err.message })) : Effect.succeed(value));
+      if (err !== null) {
+        const conflict = err.code === grpc.status.ABORTED ? conflictOf(err) : null;
+        resume(
+          Effect.fail(
+            new RpcError(
+              conflict === null
+                ? { code: err.code, message: err.details || err.message }
+                : { code: err.code, message: err.details || err.message, artifact_conflict: conflict },
+            ),
+          ),
+        );
+      } else {
+        resume(Effect.succeed(value));
+      }
     }) as { cancel?: () => void } | undefined;
     return Effect.sync(() => call?.cancel?.());
   });
@@ -175,7 +311,10 @@ export function unaryEffect(client: DeckClient, method: string, request: object,
 export function unary(client: DeckClient, method: string, request: object, timeoutMs = 120_000): Promise<RpcResult> {
   return runPromise(
     Effect.match(unaryEffect(client, method, request, timeoutMs), {
-      onFailure: (e): RpcResult => ({ ok: false, code: e.code, message: e.message }),
+      onFailure: (e): RpcResult =>
+        e.artifact_conflict === undefined
+          ? { ok: false, code: e.code, message: e.message }
+          : { ok: false, code: e.code, message: e.message, artifact_conflict: e.artifact_conflict },
       onSuccess: (value): RpcResult => ({ ok: true, value }),
     }),
   );
@@ -445,7 +584,7 @@ export class RpcDecks {
     private readonly Service: DeckClientCtor,
     private readonly emit: Emit,
     // The PATH the engine runs with (shellPath.ts); the app's own when unset.
-    private readonly path: Promise<string> | null = null,
+    private readonly path: Promise<string> | (() => Promise<string>) | null = null,
     // The app's log: each engine's stderr, and why one did not start.
     private readonly log: (level: LogLevel, message: string) => void = () => {},
   ) {}
@@ -510,7 +649,7 @@ export class RpcDecks {
         });
         if (!isDir) return yield* new StartRefused({ message: "That is not a folder." });
         const path = self.path;
-        const env = path === null ? process.env : { ...process.env, PATH: yield* Effect.promise(() => path) };
+        const env = path === null ? process.env : { ...process.env, PATH: yield* Effect.promise(() => (typeof path === "function" ? path() : path)) };
         const tail: Tail = { text: "" };
         // Let go of on failure only: Deck stops when its stdin closes. Its
         // events are listened to as it is spawned.

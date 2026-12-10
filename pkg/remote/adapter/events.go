@@ -2,10 +2,8 @@ package adapter
 
 import (
 	"context"
-	"reflect"
+	"maps"
 	"time"
-
-	tea "charm.land/bubbletea/v2"
 
 	"github.com/dev-dami/deck/internal/message"
 	"github.com/dev-dami/deck/internal/permission"
@@ -20,6 +18,37 @@ import (
 // token at a time would drown a phone on a cellular link.
 const coalesceEvery = 200 * time.Millisecond
 
+// themeVersioner is the optional cached theme-change probe implemented by
+// DeckWorkspace so unchanged 5s theme ticks avoid map comparisons and
+// allocations.
+type themeVersioner interface {
+	ThemeIfChanged(lastVersion uint64) (workspace.Theme, uint64, bool)
+}
+
+func themeEqual(a, b workspace.Theme) bool {
+	return maps.Equal(a.Palette, b.Palette) && maps.Equal(a.Kinds, b.Kinds)
+}
+
+// pollTheme checks whether the workspace's theme has changed since the last
+// observation, updating last/lastVer on change.
+func (b *Backend) pollTheme(tv themeVersioner, last *workspace.Theme, lastVer *uint64) (workspace.Theme, bool) {
+	if tv != nil {
+		t, ver, changed := tv.ThemeIfChanged(*lastVer)
+		if !changed {
+			return workspace.Theme{}, false
+		}
+		*lastVer = ver
+		*last = t
+		return t, true
+	}
+	t := b.rc.Theme()
+	if themeEqual(t, *last) {
+		return workspace.Theme{}, false
+	}
+	*last = t
+	return t, true
+}
+
 // Events merges the app's event stream and Deck's own changes into wire
 // events, and watches the palette for theme.changed.
 func (b *Backend) Events(ctx context.Context) <-chan remote.Event {
@@ -33,7 +62,14 @@ func (b *Backend) Events(ctx context.Context) <-chan remote.Event {
 		defer tick.Stop()
 		themes := time.NewTicker(b.themePoll)
 		defer themes.Stop()
-		theme := b.rc.Theme()
+		tv, _ := b.rc.(themeVersioner)
+		var theme workspace.Theme
+		var themeVer uint64
+		if tv != nil {
+			theme, themeVer, _ = tv.ThemeIfChanged(0)
+		} else {
+			theme = b.rc.Theme()
+		}
 
 		emit := func(e remote.Event) {
 			select {
@@ -54,8 +90,7 @@ func (b *Backend) Events(ctx context.Context) <-chan remote.Event {
 			case <-tick.C:
 				flush()
 			case <-themes.C:
-				if t := b.rc.Theme(); !reflect.DeepEqual(t, theme) {
-					theme = t
+				if t, changed := b.pollTheme(tv, &theme, &themeVer); changed {
 					emit(remote.Event{Name: wire.EvThemeChanged, Payload: toTheme(t)})
 				}
 			case ev, ok := <-appCh:
@@ -77,7 +112,7 @@ func (b *Backend) Events(ctx context.Context) <-chan remote.Event {
 // onApp turns one app event into wire events. Streaming deltas are
 // batched in dirty; the first row, a finished row and anything a person
 // wrote go out at once.
-func (b *Backend) onApp(msg tea.Msg, dirty map[string]message.Message, emit func(remote.Event)) {
+func (b *Backend) onApp(msg any, dirty map[string]message.Message, emit func(remote.Event)) {
 	switch ev := msg.(type) {
 	case pubsub.Event[message.Message]:
 		m := ev.Payload

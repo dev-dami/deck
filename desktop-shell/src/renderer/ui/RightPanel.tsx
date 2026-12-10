@@ -8,6 +8,7 @@ import {
   FileText,
   GitBranch,
   Globe,
+  Package,
   Flag,
   Graph,
   ListChecks,
@@ -35,6 +36,7 @@ import { type Panel, WIDE_PX } from "../ui";
 import { usePickerSource } from "./AgentPicker";
 import { AgentsTree } from "./AgentsTree";
 import { BrowserPanel } from "./BrowserPanel";
+import { ArtifactPanel } from "./ArtifactPanel";
 import { RoomHighlights } from "./HighlightsPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { CommentsBadge, DiffToggles, DiffView, SplitAllowed } from "./DiffView";
@@ -61,6 +63,7 @@ export const TAB_ICONS: Record<Panel, IconType> = {
   tasks: ListChecks,
   highlights: Flag,
   browser: Globe,
+  artifacts: Package,
   work: GitBranch,
   agents: Network,
   side: MessageCircleQuestion,
@@ -249,17 +252,17 @@ function Changes({
 }
 
 // The views the side panel offers now: Preview while a dev server answers,
-// Work, Highlights and Browser where the Deck serves them, and whichever
-// one is open regardless.
+// Work, Artifacts, Highlights and Browser where the Deck serves them, and
+// whichever one is open regardless.
 export function panelAvailable(c: DeckClient, bridge: DeckBridge, ports: number, open: Panel | null): (p: Panel) => boolean {
   return (p) =>
     p === open ||
     (p !== "preview" || ports > 0) &&
       (p !== "work" || serves(c, "Work")) &&
+      (p !== "artifacts" || (serves(c, "Artifacts") && bridge.artifactShow !== undefined)) &&
       (p !== "highlights" || serves(c, "Highlights")) &&
       (p !== "browser" || (serves(c, "BrowserState") && bridge.browserView !== undefined));
 }
-
 
 function useWide(): [(el: HTMLDivElement | null) => void, boolean] {
   const [wide, setWide] = useState(false);
@@ -398,6 +401,12 @@ export function PanelPane({
         />
       ) : panel === "browser" ? (
         <BrowserPanel key={open.id} c={c} bridge={bridge} sid={open.id} roster={state.roster[open.id] ?? NO_ROSTER} theme={state.theme} onError={onError} />
+      ) : panel === "artifacts" ? (
+        !serves(c, "Artifacts") ? (
+          <Empty>This Deck version does not support artifacts. Update its engine to view them.</Empty>
+        ) : (
+          <ArtifactPanel key={open.id} c={c} bridge={bridge} sid={open.id} onError={onError} onInfo={onInfo} />
+        )
       ) : panel === "highlights" ? (
         <RoomHighlights key={open.id} c={c} sid={open.id} projectKey={projectKey} approvals={state.approvals.filter((a) => a.session_id === open.id)} onOpenTasks={() => onPanel("tasks")} />
       ) : panel === "work" ? (

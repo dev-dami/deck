@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/config"
@@ -35,7 +33,7 @@ func TestWorkLimitPausesSpawnsUntilTheUserWrites(t *testing.T) {
 		t.Fatal("the thread is not paused")
 	}
 	waitFor(t, "a pause notice with its reason", func() bool {
-		return r.c.count(func(m tea.Msg) bool { p, ok := m.(PausedMsg); return ok && strings.Contains(p.Reason, "2 subagents") }) == 1
+		return r.c.count(func(m any) bool { p, ok := m.(PausedMsg); return ok && strings.Contains(p.Reason, "2 subagents") }) == 1
 	})
 	// The user's next message lifts it.
 	if err := r.m.Continue(tid); err != nil {
@@ -206,7 +204,7 @@ func TestRouteByPlanLimits(t *testing.T) {
 		t.Fatalf("spawned %s", s.Kind)
 	}
 	waitFor(t, "a routing notice", func() bool {
-		return r.c.count(func(m tea.Msg) bool {
+		return r.c.count(func(m any) bool {
 			n, ok := m.(NoticeMsg)
 			return ok && strings.Contains(n.Text, "so codex took this task")
 		}) == 1
@@ -234,7 +232,7 @@ func TestTurnsTheAgentsStartArePausedAtTheLevelsLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	paused := func() bool {
-		return r.c.count(func(m tea.Msg) bool { p, ok := m.(PausedMsg); return ok && strings.Contains(p.Reason, "turns") }) == 1
+		return r.c.count(func(m any) bool { p, ok := m.(PausedMsg); return ok && strings.Contains(p.Reason, "turns") }) == 1
 	}
 	waitFor(t, "the pause", paused)
 	time.Sleep(50 * time.Millisecond) // time for a held turn to start, were it going to

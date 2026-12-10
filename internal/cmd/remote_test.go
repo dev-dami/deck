@@ -33,9 +33,11 @@ func TestRemoteCommandAndFlags(t *testing.T) {
 	}
 	for _, flag := range []string{"lan", "port"} {
 		require.NotNil(t, names["remote"].Flags().Lookup(flag), "deck remote --%s", flag)
-		require.NotNil(t, rootCmd.Flags().Lookup(flag), "deck --%s", flag)
+		require.Nil(t, rootCmd.Flags().Lookup(flag), "deck --%s should not be registered on rootCmd", flag)
 	}
-	require.NotNil(t, rootCmd.Flags().Lookup("remote"))
+	require.Nil(t, rootCmd.Flags().Lookup("remote"), "deck --remote should not be registered on rootCmd")
+	require.NotContains(t, names["remote"].Long, "deck --remote")
+	require.Contains(t, names["remote"].Long, "deck serve --remote")
 	require.Nil(t, names["remote"].Flags().Lookup("allow-yolo"), "yolo is per device, not a server switch (R15)")
 	require.Nil(t, names["remote"].Flags().Lookup("tunnel"), "tunnels are not in v1")
 	require.Nil(t, names["remote"].Flags().Lookup("insecure"), "no plain http on the LAN (R9)")

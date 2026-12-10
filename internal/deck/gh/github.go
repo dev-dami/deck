@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
@@ -39,12 +38,6 @@ func (c *Client) Recheck() {
 		c.availSeen = false
 	}
 	c.mu.Unlock()
-}
-
-// Installed reports whether a gh binary is on PATH, without running it.
-func Installed() bool {
-	_, err := exec.LookPath("gh")
-	return err == nil
 }
 
 // Author is who opened a pull request.

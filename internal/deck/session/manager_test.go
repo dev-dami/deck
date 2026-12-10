@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/config"
@@ -147,7 +145,7 @@ func TestInterruptDeniesPendingAndDropsQueued(t *testing.T) {
 	}
 	waitFor(t, "turn done", func() bool { return c.turnDones(id) == 1 })
 	gone := func() int {
-		return c.count(func(m tea.Msg) bool {
+		return c.count(func(m any) bool {
 			g, ok := m.(ApprovalGoneMsg)
 			return ok && g.ThreadID == tid && g.ID == c.approvals()[0].ID
 		})
@@ -208,7 +206,7 @@ func TestCloseUnblocksListenAndIsIdempotent(t *testing.T) {
 	st, _ := store.New(t.TempDir())
 	m := NewManager(map[string]agent.Adapter{"codex": fake.New(fake.DemoCodexScript(), 0)}, st, testCfg())
 	_, _ = m.Start("codex", "x", t.TempDir(), "")
-	res := make(chan tea.Msg, 1)
+	res := make(chan any, 1)
 	go func() {
 		for {
 			if msg := m.Listen()(); msg == nil {
@@ -273,7 +271,7 @@ func TestPostAddsMemberForKindMentionAndBriefsItOnTheWholeThread(t *testing.T) {
 		t.Fatalf("members = %+v", ti.Members)
 	}
 	waitFor(t, "MemberAddedMsg", func() bool {
-		return r.c.count(func(m tea.Msg) bool {
+		return r.c.count(func(m any) bool {
 			a, ok := m.(MemberAddedMsg)
 			return ok && a.AgentID == "codex" && a.Kind == "codex"
 		}) == 1
@@ -547,7 +545,7 @@ func TestHopLimitPausesAndContinueReleases(t *testing.T) {
 	if delivered != 6 || held != 1 {
 		t.Fatalf("delivered=%d held=%d, want 6 and 1", delivered, held)
 	}
-	paused := r.c.count(func(m tea.Msg) bool { p, ok := m.(PausedMsg); return ok && p.Hops == 6 && p.ThreadID == tid })
+	paused := r.c.count(func(m any) bool { p, ok := m.(PausedMsg); return ok && p.Hops == 6 && p.ThreadID == tid })
 	if paused != 1 {
 		t.Fatalf("PausedMsg count = %d", paused)
 	}
@@ -570,7 +568,7 @@ func TestHopLimitPausesAndContinueReleases(t *testing.T) {
 	if ti.Paused || ti.Hops != 0 || ti.Held != 0 {
 		t.Fatalf("after Continue: %+v", ti)
 	}
-	if n := r.c.count(func(m tea.Msg) bool { _, ok := m.(ContinuedMsg); return ok }); n != 1 {
+	if n := r.c.count(func(m any) bool { _, ok := m.(ContinuedMsg); return ok }); n != 1 {
 		t.Fatalf("ContinuedMsg = %d", n)
 	}
 	if err := r.m.Continue(tid); err != nil {
@@ -703,7 +701,7 @@ func TestEchoLoopIsDroppedWithNotice(t *testing.T) {
 	if len(res) != 3 || !strings.HasPrefix(res[1], "dropped") || strings.HasPrefix(res[0], "dropped") || strings.HasPrefix(res[2], "dropped") {
 		t.Fatalf("results = %q", res)
 	}
-	if n := r.c.count(func(m tea.Msg) bool { n, ok := m.(NoticeMsg); return ok && strings.Contains(n.Text, "repeated") }); n != 1 {
+	if n := r.c.count(func(m any) bool { n, ok := m.(NoticeMsg); return ok && strings.Contains(n.Text, "repeated") }); n != 1 {
 		t.Fatalf("notices = %d", n)
 	}
 	if got := len(r.c.relays()); got != 2 {

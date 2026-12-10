@@ -10,8 +10,6 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/attribution"
 	"github.com/dev-dami/deck/internal/deck/store"
@@ -256,7 +254,7 @@ func (m *Manager) relayTask(t *thread, from *agentState, targets []*agentState, 
 	if taskID != "" {
 		norm += "#" + taskID // the same words for another task are not a repeat
 	}
-	var pre, post []tea.Msg
+	var pre, post []any
 
 	t.mu.Lock()
 	var live []*agentState

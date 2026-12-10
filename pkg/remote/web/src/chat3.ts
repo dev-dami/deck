@@ -15,25 +15,17 @@ import {
   decodeMode,
   decodeModeChanged,
   decodeModelChoice,
+  isRecord,
   type Message,
   type Mode,
   type ModelChoice,
   object,
   str,
 } from "./protocol";
+import { mergeMessages } from "./state";
 import type { SessionLike } from "./state3";
 
 const PAGE_LIMIT = 100;
-
-function mergeMessages(existing: Message[], incoming: Message[]): Message[] {
-  const byId = new Map<string, Message>();
-  for (const m of existing) byId.set(m.id, m);
-  for (const m of incoming) {
-    const cur = byId.get(m.id);
-    if (cur === undefined || m.updated_at >= cur.updated_at) byId.set(m.id, m);
-  }
-  return [...byId.values()].sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
-}
 
 function decodeMessageList(v: unknown): Message[] {
   if (!Array.isArray(v)) return [];
@@ -396,10 +388,6 @@ export class ChatSession {
 
 function decodeModeResult(v: unknown): Mode | null {
   return isRecord(v) ? decodeMode(v["mode"]) : null;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 function isRetryable(err: unknown): boolean {

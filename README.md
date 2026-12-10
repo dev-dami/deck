@@ -8,14 +8,13 @@
 
 **one deck for all your agents**
 
-Run Claude Code, Codex, OpenCode, Antigravity and Pi side by side in shared threads: in your terminal, in a desktop window, or from your phone.
+Run Claude Code, Codex, OpenCode, Antigravity and Pi side by side in shared threads: in a desktop window, from your phone, or headless on a server.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/desktop-room-light.png">
-    <img src="docs/screenshots/desktop-room-dark.png" alt="The Deck desktop app: a thread where claude and codex answer one question, with the thread list on the left" width="56%">
+    <img src="docs/screenshots/desktop-room-dark.png" alt="The Deck desktop app: a thread where claude and codex answer one question, with the thread list on the left" width="80%">
   </picture>
-  <img src="docs/screenshots/tui-thread.png" alt="Deck in a terminal: codex writes a test that claude handed to it, with the task list and the agents in the sidebar" width="42%">
 </p>
 
 Deck drives the CLIs you already have, under your own logins. A thread holds you and any number of agents. They hand work to each other where you can see it, and every reply, tool call, diff and approval shows up in one place.
@@ -23,7 +22,7 @@ Deck drives the CLIs you already have, under your own logins. A thread holds you
 - **Your CLIs, your plans.** Deck never calls a model API and never reads a credential. Usage counts against your own Claude and Codex plans and whatever providers OpenCode uses.
 - **One agent you talk to; a crew when you want one.** Each thread has one agent, picked from a menu like a model: Claude Code, Codex, OpenCode, or a named agent (a reviewer you describe once in `deck.json`). That agent calls subagents, which report back to it, and opens sub-threads, which you can open and talk to as their own agent. Multi-agent workflows (plan, build and review; best of several; split by area) are one click on the new-thread screen.
 - **A shared task board.** Agents plan on the thread's board, claim files before they change them, and stay inside budgets you set.
-- **Terminal, desktop and phone.** The same threads in a TUI, a desktop app and a phone remote. Two Decks can link, even behind NAT, through a third they both trust.
+- **Desktop, phone and headless server.** The same headless Go engine powers the desktop app (`deck serve --rpc`), the phone/web remote (`deck serve --remote`, `deck remote`), and server deployments. Two Decks can link, even behind NAT, through a third they both trust.
 - **Quiet.** Deck starts no language servers or MCP servers of its own, sends no telemetry and checks for no updates (the installed desktop app checks for its own updates; see [Desktop app](#desktop-app)).
 
 ## Install
@@ -40,18 +39,19 @@ Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/dev-dami/deck-releases/main/install.ps1 | iex"
 ```
 
-Sign in to `claude`, `codex`, `opencode` and/or `pi` yourself (Pi runs through [pi-acp](#how-it-works)), then check what Deck sees, and start it in a project folder:
+Sign in to `claude`, `codex`, `opencode` and/or `pi` yourself (Pi runs through [pi-acp](#how-it-works)), then check what the headless `deck` engine sees or start it in a project folder:
 
 ```sh
 deck doctor
-deck
+deck serve --remote --lan   # headless engine + phone/web remote
+deck serve --rpc            # gRPC engine (started automatically by the desktop app)
 ```
 
 Both installers put the latest release in place (checked against its checksum): in `~/.local/bin` on macOS and Linux, and in `%LOCALAPPDATA%\deck\bin` on Windows, which is added to your PATH. `DECK_VERSION=v0.8.0-dev` picks a release (pre-releases are only installed by name) and `DECK_INSTALL_DIR` another folder. Releases are published to the public [deck-releases](https://github.com/dev-dami/deck-releases/releases) repository.
 
 The desktop app is in the same releases: a `.dmg` and `.zip` for macOS, an `.exe` installer for Windows, and an AppImage and `.deb` for Linux. It carries its own engine, so it needs no separate install. The apps are not code-signed.
 
-**Contents:** [Desktop app](#desktop-app) · [Terminal app](#terminal-app) · [Agents and threads](#agents-and-threads) · [Phone remote](#phone-remote) · [A Deck on a server](#a-deck-on-a-server) · [Config](#config) · [How it works](#how-it-works) · [Releasing](#releasing) · [Contributing](#contributing) · [License](#license)
+**Contents:** [Desktop app](#desktop-app) · [Headless CLI](#headless-cli) · [Agents and threads](#agents-and-threads) · [Phone remote](#phone-remote) · [A Deck on a server](#a-deck-on-a-server) · [Config](#config) · [How it works](#how-it-works) · [Releasing](#releasing) · [Contributing](#contributing) · [License](#license)
 
 ## Desktop app
 
@@ -87,25 +87,20 @@ npm run build:deck   # the engine, into bin/deck
 npm start
 ```
 
-## Terminal app
+## Headless CLI
 
-Run `deck`, type, press enter.
+The `deck` binary is the headless Go engine and CLI. Running `deck` with no subcommand prints command help.
 
-- **Who answers.** The session's agent, shown under the editor with the model it runs (`✻ claude · claude-opus-5-5 · high`): every message goes to it. `ctrl+l` picks it, then its model and effort; picking another kind hands the thread to that agent, briefed on what was said. `@name` and `$name` in a message are plain text.
-- **More than one agent.** The agent brings them in itself: subagents (`agent.spawn`) that report back to it, sub-threads (`thread.open`) you can open in Sessions, where they sit under their parent, and races (`/race`).
-- **Files.** Type `#` or `@` to search the folder's files and add one to the message. Each agent speaks under its own CLI's mark and colour: `✻ claude`, `>_ codex`, `▯ opencode`; a named agent keeps its kind's mark, with its role after its name (`✻ charles · reviewer`).
-- **Agents talk to each other** through Deck's ops (`thread.send`, `agent.spawn`, `thread.open`), never by `@name` in a reply; every hand-off shows in the chat. Only a hand-off under a contract (objective, deliverable, done when, boundaries, check) starts another agent's turn: a plain message to a peer is information it reads next time, and a question goes to you, never to another agent. A thanks starts no turn, and the turns agents start without you have a budget per message of yours, after which Deck pauses until you write.
-- **How a turn ended.** Each agent turn ends as `done` (it finished a task, with the evidence its check asks for), `handoff` (it handed work on), `blocked` (it waits for you: a question) or `continue`; the clients show that state on the turn's message (`turn_end`).
-- **Working.** While agents work, the bottom line says who and for how long, with a spinner in each agent's colour.
-- **Models and effort.** After the agent, `ctrl+l` lists every model its CLI offers, named by the slug it runs once Deck has seen it (OpenCode: every model of every provider it is set up for), then the reasoning efforts that model takes.
-- **Approvals** open as a dialog with the command or the diff: allow, allow for the session, or deny.
-- **Plan and yolo.** `tab` switches plan mode, where agents read but change nothing. `ctrl+y` is yolo: everything is approved, and the screen tells you so.
-- **Pastes** of any size go in whole; big ones become an attachment the agent still reads in full.
-- **Images and video.** A pasted image or image path attaches it, labelled (`Screenshot 1`, or the file's name); a pasted path to a video attaches that (see [Images and video](#images-and-video)).
-- **Sessions.** `ctrl+n` starts one, `ctrl+s` switches. `deck -C` continues the last one.
-- `ctrl+p` lists every command; `esc` twice stops the agents.
+- **`deck serve --rpc`** — serves the current project over gRPC on a user-only Unix socket for the desktop app (started and stopped automatically by the app).
+- **`deck serve [--remote] [--lan]`** — runs headless for teammates (peer links) and optionally serves the phone/web remote (`--remote`).
+- **`deck remote [--lan]`** — serves this project to your phone's browser (and desktop pairing) without enabling peers; manage pairings with `deck remote pair`, `deck remote devices`, and `deck remote revoke <id>`.
+- **`deck mobile`** — configures hosted/relay phone access (`setup`, `pair`, `status`, `daemon`).
+- **`deck doctor`** — checks which agent CLIs (`claude`, `codex`, `opencode`, `agy`, `pi-acp`) Deck finds and whether any named agent profiles are skipped.
+- **`deck session` / `deck peer` / `deck logs` / `deck projects` / `deck dirs`** — inspect sessions, manage peer links, tail logs, and view Deck data directories.
 
-What each mode means for each CLI:
+Each agent turn ends as `done` (it finished a task, with the evidence its check asks for), `handoff` (it handed work on), `blocked` (it waits for you: a question) or `continue`; the desktop and phone clients show that state on the turn's message (`turn_end`). Every finished turn, the plan windows as they move, and what you did to steer the agents are recorded in Deck's local database; nothing is sent anywhere and no prompt text is kept.
+
+What each permission mode means for each CLI:
 
 | mode | Claude Code | Codex | OpenCode | Antigravity | Pi |
 | --- | --- | --- | --- | --- | --- |
@@ -113,68 +108,13 @@ What each mode means for each CLI:
 | ask | asks you through Deck | `on-request`, `workspace-write` | edits, commands and fetches ask you | default mode; tools needing approval are denied with a visible notice (no Deck prompts) | runs its tools without asking (Deck tells you); only its extensions' confirm and select prompts reach you |
 | yolo | `bypassPermissions` | `never`, `danger-full-access` | everything approved | `--mode accept-edits` + `--dangerously-skip-permissions` | everything approved |
 
-### Sidebar
-
-<p align="center">
-  <img src="docs/screenshots/tui-tasks.png" alt="Deck in a wide terminal: the thread on the left and the Tasks pane on the right, with each task's owner" width="80%">
-</p>
-
-The sidebar is a strip of panes in columns, like the [niri](https://github.com/YaLTeR/niri) window manager: each column stacks panes and gives each the height it needs, and the strip scrolls sideways to the column you are in. On terminals 160 columns wide or more it widens to show columns side by side. `ctrl+b` hides it; `l`/`→` from the chat (or a click) moves into it; `alt+h`/`alt+l` move between its columns from anywhere.
-
-<details>
-<summary>Sidebar keys and mouse</summary>
-
-In the sidebar: `h` `l` (`←` `→`) move between columns, `h` from the first one goes back to the chat; `j` `k` (`↓` `↑`) scroll a pane, then move to the next one; `pgup` `pgdn` `g` `G` scroll; `x` (`ctrl+w`) closes a pane and `o` reopens one; `[` `]` move a pane into the column on that side, or out into a column of its own; `,` `.` (`H` `L`) move the whole column; `-` `=` make it narrower or wider; `esc` goes back to the editor. The mouse works too: click a pane, click `×` to close it, wheel to scroll it, shift+wheel to scroll the strip. The layout is saved in the global config (`options.tui.sidebar_layout`); `Sidebar: reset layout` in `ctrl+p` puts the default back.
-
-</details>
-
-### Git and GitHub
-
-`ctrl+x` opens the git panel (also `Git` in `ctrl+p`). Its tabs (`tab` or `1` `2` `3`):
-
-- **Branch**: the branch, `↑ahead ↓behind`, changed files and its pull request; commit all, push (sets the upstream on the first push), fetch, open or view the branch's pull request.
-- **Pull requests**: the open ones, yours first, each with its checks (`✓` `✗` `●`). `enter` opens one: `l` shows the failed log, `a` puts it in the composer for `@claude` (or your default agent; change the name before you send), `r` re-runs the failed jobs, `m` merges after asking squash, merge or rebase, `c` checks it out, `o` opens it in the browser. Pending checks refresh every 20 seconds.
-- **Recent**: branches by last commit, pushed or not, with their pull request. `enter` checks one out (asking first when you have uncommitted changes); `p` opens a pull request for it.
-
-`p` opens the pull request form: title (the last commit), base (the default branch), a body listing the commits, draft. `ctrl+s` sends it; Deck pushes first when the branch needs it.
-
-The header and sidebar show the branch's pull request and checks (`#12 ✓`, `#12 ● 3/5`). When checks finish, the status line says so and the bell rings (`bell` in the config). A branch pushed in the last hour without a pull request gets a one-line hint above the composer; `esc` in the panel hides it.
-
-GitHub goes through your own [`gh`](https://cli.github.com) CLI; Deck never reads your token. Without gh, install it and run `gh auth login`; the git half works either way.
-
-### Settings and usage
-
-The `Settings` command (`ctrl+,` in terminals that report modified keys) changes both settings files (see [Config](#config)) from inside Deck: theme, motion, bell, default mode, compact mode, background, mouse and exit banner on **General**; the default agent, change tracking, telling agents your name, and where each agent CLI was found on **Agents**. `tab` or `1`–`3` switch pages.
-
-The **Usage** page is a short token summary — totals, a bar per agent and a daily sparkline, over today, 7 days, 30 days or all time (`←`/`→`). `alt+u` opens the full view from there.
-
-<p align="center">
-  <img src="docs/screenshots/tui-usage.png" alt="The Usage pane: each agent's plan windows as meters of what is left, today's tokens and how full each context is" width="80%">
-</p>
-
-The **Usage** pane in the sidebar shows the session's agents' plan meters, today's tokens per agent, what each is doing now and its last turn, and how full each one's context is, split into what its session started with (system prompt, tools, instruction files), the conversation, Deck's own text (briefings, steers, instructions) and what is free; the first and third are estimates. A context figure marked `~` (here, in the sidebar and in the header) is Deck's estimate rather than the CLI's own: Antigravity reports none, and Claude's window is assumed from its model until its first turn ends; `enter` opens the full view. Every finished turn, the plan windows as they move, and what you did to steer the agents are recorded in Deck's local database; nothing is sent anywhere, no prompt text is kept, and turns from before this version are not counted.
-
-<details>
-<summary>The full Usage view (<code>alt+u</code>)</summary>
-
-`alt+u` (or the `Usage` command in `ctrl+p`) opens the full Usage view. Its tabs (`tab`/`shift+tab` or `1`–`6`), over today by hour, or 7 days, 30 days or all time by day (`t` `w` `m` `a`):
-
-- **Overview**: tokens, turns, agent time, cache hit rate, and the average and 95th-percentile time to first token; tokens per agent over the period (`←`/`→` or the mouse move a crosshair that reads every agent at once); the share of input, cached, cache-write, output and reasoning tokens; and a 26-week heatmap.
-- **Limits**: each agent's plan and its windows (5-hour, weekly, …) as meters of what is left, with when each resets and whether you are using it faster than time passes (`▲` `●` `▼`). Claude Code and Codex report them; OpenCode and Antigravity do not, and say so. `j`/`k` pick a window to chart its history.
-- **Behaviour**: how often you cancelled, steered, allowed or denied approvals (by hand or automatically), relayed, paused hops, hit errors, and changed modes, models or effort, each with a daily sparkline; and the cancel, deny and relay rates.
-- **Traces**: the recent turns with their agent, model, tokens, time to first token, length and how they ended. `enter` shows where a turn's time went as a waterfall of waiting, thinking, writing and tool calls; the tokens per span are estimates.
-- **Models**: tokens, cache hit rate, time to first token and turns per model; the selected one shows its tokens per turn.
-- **Cost**: the only place with dollars, as each CLI reported them. Deck has no pricing of its own: a CLI that reports no cost (Codex, Antigravity) shows `—`, not $0.
-
-</details>
-
 ## Agents and threads
 
 A thread holds you and one agent you talk to, its lead (docs/design/lead-agent-and-subthreads.md). Each message goes to it; pick another in the agent menu and that one takes over, briefed on the thread. The lead brings in others: subagents that report back to it and cannot be talked to, and sub-threads, threads of their own under the parent, whose agent you can talk to and whose answers to the lead's asks come back to it.
 
 ### Images and video
 
-Every image you attach (a pasted screenshot, a dropped or picked file) gets a label: `Screenshot 1` for a paste, the file's name without its extension for a file, else `Image 1`. In the desktop app and on the phone, click (or tap) the label on its chip to rename it: Enter keeps it, Esc does not; at most 60 characters. The terminal shows the label on the chip but does not rename it; name an image in your message instead. The agent gets each image right after a line naming it, numbered in order, `[Image 1: login page error]`, so you can write "compare Image 1 and Image 2" or use your own labels. The timeline shows the label under each sent image.
+Every image you attach (a pasted screenshot, a dropped or picked file) gets a label: `Screenshot 1` for a paste, the file's name without its extension for a file, else `Image 1`. In the desktop app and on the phone, click (or tap) the label on its chip to rename it: Enter keeps it, Esc does not; at most 60 characters. The agent gets each image right after a line naming it, numbered in order, `[Image 1: login page error]`, so you can write "compare Image 1 and Image 2" or use your own labels. The timeline shows the label under each sent image.
 
 A video (MP4, WebM or QuickTime, one per message) attaches the same ways and is labelled `Video 1` or by its file name. It goes only to a lead whose model can watch it, through a CLI that can deliver it:
 
@@ -185,9 +125,9 @@ A video (MP4, WebM or QuickTime, one per message) attaches the same ways and is 
 | Antigravity | no | `agy`'s stream-json input takes text only |
 | Pi | no | not checked against `pi-acp`, so Deck sends it none |
 
-For any other lead the composer says so on the chip ("claude-opus-5-5 can't watch video") and holds the message until you remove the video or pick **Send as frames**: Deck takes up to 8 evenly spaced stills from it (one per second, at most 1280 px on a side) with `ffmpeg` and sends them as images labelled `Video 1 · 0:03`. Frames need `ffmpeg` on the computer running Deck; without it the button says so. In the terminal a pasted video path to such a lead goes as frames at once.
+For any other lead the composer says so on the chip ("claude-opus-5-5 can't watch video") and holds the message until you remove the video or pick **Send as frames**: Deck takes up to 8 evenly spaced stills from it (one per second, at most 1280 px on a side) with `ffmpeg` and sends them as images labelled `Video 1 · 0:03`. Frames need `ffmpeg` on the computer running Deck; without it the button says so.
 
-Limits: a video is at most 50 MB from the desktop app or the terminal (a local Deck reads it from where it is) and 25 MB from the phone or a paired Deck (uploaded in chunks, `media.upload`). Deck checks a video by its bytes, not its name, and keeps it under its data directory (`.deck/media/<session>`, which git ignores), never in the project's files; it is removed with the session. A provider may cap a video lower than that.
+Limits: a video is at most 50 MB from the desktop app (a local Deck reads it from where it is) and 25 MB from the phone or a paired Deck (uploaded in chunks, `media.upload`). Deck checks a video by its bytes, not its name, and keeps it under its data directory (`.deck/media/<session>`, which git ignores), never in the project's files; it is removed with the session. A provider may cap a video lower than that.
 
 ### Named agents
 
@@ -286,11 +226,11 @@ Everything is read-only except `thread.send`, `team.post`, `task.contract`, `rev
 
 ## Phone remote
 
-Type **`/remote`** to start local Wi-Fi access and show a pairing QR in one step. Type **`/link`** for a fresh QR to link another phone; services start if needed. The panel includes status, new QR, phone disconnection and stop actions. The native app can start conversations in shared projects.
+Run **`deck remote --lan`** (or **`deck serve --remote --lan`** alongside peer linking) to serve Deck to your phone's browser on the same Wi-Fi and print a pairing QR (the desktop app can pair with it too). From another shell, `deck remote pair` shows a one-time code, `deck remote devices` lists paired phones (and lets one switch Deck into yolo mode), and `deck remote revoke <id>` unpairs one.
 
 Local Wi-Fi setup uses the LAN APK and Node.js/relay runtime from this checkout; see [the setup guide](docs/mobile-lan.md). For hosted access, see [deployment](docs/mobile-deploy.md) and [the native client](apps/mobile/README.md) (`apps/mobile`, a React Native app; the protocol and its web client live in `pkg/remote`).
 
-From a shell, `deck mobile` sets up the phone app's access from anywhere (`setup`, `pair`, `status`, `daemon`). `deck remote` serves Deck to your phone with no terminal UI (the desktop app can pair with it too): `deck remote pair` shows a one-time code, `deck remote devices` lists paired phones (and lets one switch Deck into yolo mode), and `deck remote revoke <id>` unpairs one.
+From a shell, `deck mobile` sets up the phone app's access from anywhere (`setup`, `pair`, `status`, `daemon`). The native app can start conversations in shared projects, and the desktop app links to it directly.
 
 ## A Deck on a server
 
@@ -301,7 +241,7 @@ Two Decks that cannot reach each other (both behind NAT, say) can link through a
 1. On the relay, turn on **Relay for teammates** (Settings › Team, or `deck peer relay on`).
 2. Pair the two Decks as usual: on one, Settings › Team › `a` › *This Deck waits for a code*; on the other, *Connect* and paste the invite. When the invite's address does not answer, the connecting Deck pairs through each teammate it is connected to until one relays it. Both Decks save the route: the connecting one reaches the other through the relay, and the waiting one lets the relay bring its links.
 
-To change a route later, open a teammate's row in Settings › Team: *Reach it* switches between direct and each relay, and *May relay links to this Deck* lets that teammate bring links here. When a relayed link fails, the row says which Deck to fix. `deck peer relay` does the same from a shell (`via <name> <relay>`, `allow <relay>`), and `deck peer list` shows each route. With Deck running on the machine (a terminal Deck or `deck serve`), `deck peer pair`, `deck peer add`, `deck peer relay` and `deck peer remove` hand their work to it through a socket in `~/.deck/peers` that only you can open: it applies changes at once, waits for codes on its own listener, and pairs through its relays.
+To change a route later, open a teammate's row in Settings › Team: *Reach it* switches between direct and each relay, and *May relay links to this Deck* lets that teammate bring links here. When a relayed link fails, the row says which Deck to fix. `deck peer relay` does the same from a shell (`via <name> <relay>`, `allow <relay>`), and `deck peer list` shows each route. With Deck running on the machine (the desktop app or `deck serve`), `deck peer pair`, `deck peer add`, `deck peer relay` and `deck peer remove` hand their work to it through a socket in `~/.deck/peers` that only you can open: it applies changes at once, waits for codes on its own listener, and pairs through its relays.
 
 A Deck that waits for a code also takes a pairing that one of its paired teammates relays: waiting for a code is the consent. The code, its three tries and the fingerprints you compare still protect the pairing, and the relay cannot read or change it. After the pin, that Deck lets the relay bring the new teammate's links; both pairing screens say so. In the config these are `peers.relay`, and `via` and `relay` on a `peers.remote` row.
 
@@ -309,9 +249,9 @@ Roles point one way. The role on a teammate's row is what *it* may do on *your* 
 
 ### `deck serve`
 
-`deck serve` runs Deck with no terminal UI, for a server that teammates link to: the agents and the peer link, and the phone remote with `--remote`. On SIGTERM it refuses new contracts and shared-thread posts, gives running agents `--drain` (default 2m) to end their turns, waits up to 15 seconds for queued messages to go out, and then stops; a second signal stops it at once. `deck peer pair` works while it runs: `deck serve` waits for the code itself. On SIGHUP (`systemctl --user reload deck-serve`) it applies the peers config again. `docs/examples/deck-serve.service` (systemd) and `docs/examples/deck-serve.container` (podman) are starting points.
+`deck serve` runs the headless Deck engine for a server that teammates link to: the agents and the peer link, and the phone remote with `--remote` (or `--rpc` for the desktop app). On SIGTERM it refuses new contracts and shared-thread posts, gives running agents `--drain` (default 2m) to end their turns, waits up to 15 seconds for queued messages to go out, and then stops; a second signal stops it at once. `deck peer pair` works while it runs: `deck serve` waits for the code itself. On SIGHUP (`systemctl --user reload deck-serve`) it applies the peers config again. `docs/examples/deck-serve.service` (systemd) and `docs/examples/deck-serve.container` (podman) are starting points.
 
-`deck serve` has `~/.deck/threads` to itself: it will not start while a terminal Deck runs, and a terminal Deck will not start while it runs (the lock file is `~/.deck/threads/deck.lock`). Terminal Decks still share the store with each other.
+`deck serve` has `~/.deck/threads` to itself: it will not start while another Deck process holds the store lock (`~/.deck/threads/deck.lock`).
 
 ### Working with teammates
 
@@ -405,7 +345,7 @@ Deck is not affiliated with Anthropic or OpenAI.
 
 Actions → **Release** → Run workflow, version `v0.8.0` (or `gh workflow run release.yml -f version=v0.8.0`), or push a `v*` tag. The workflow tags, builds macOS/Linux/Windows for amd64 and arm64, publishes the archives with `checksums.txt`, downloads them on each system and runs `deck --version`, then copies the release to the public `dev-dami/deck-releases` repository (needs the `RELEASES_TOKEN` secret). A suffix (`-dev`, `-rc.1`) makes it a pre-release.
 
-The same workflow builds the desktop app on each system, with that commit's engine inside, and adds its installers and the `latest*.yml` files its updater reads to the release. The terminal app is copied to `deck-releases` even when a desktop build failed.
+The same workflow builds the desktop app on each system, with that commit's engine inside, and adds its installers and the `latest*.yml` files its updater reads to the release. The headless CLI binary is copied to `deck-releases` even when a desktop build failed.
 
 ## Contributing
 
@@ -413,7 +353,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Security reports: [SECURITY.md](SECURITY
 
 Commits that agents make in a Deck thread are authored by [Deck](https://github.com/deck-cli), with you as committer, and other AI attribution is replaced; see Settings → Agents → Deck attribution and Author commits as Deck.
 
-The desktop screenshots in `docs/screenshots/` come from `SHOTS=<dir> npm run shots` in `desktop-shell/`, against the test fake. The terminal ones are the real TUI, driven by scripted stand-ins for the `claude` and `codex` CLIs.
+The desktop screenshots in `docs/screenshots/` come from `SHOTS=<dir> npm run shots` in `desktop-shell/`, against the test fake.
 
 ## License
 

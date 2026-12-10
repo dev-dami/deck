@@ -120,4 +120,84 @@ describe("blocks", () => {
     expect(splitRow("| a | `x|y` | b \\| c |")).toEqual(["a", "`x|y`", "b | c"]);
     expect(splitRow("a | b")).toEqual(["a", "b"]);
   });
+
+  test("streaming incremental parse matches fresh parse across fences, tables, edits, and CRLF", () => {
+    const doc = [
+      "# Heading",
+      "",
+      "Intro **bold** and `code` with [link](https://example.com).",
+      "",
+      "hello",
+      "| a | b |",
+      "| --- | --- |",
+      "| 1 | 2 |",
+      "",
+      "- item one",
+      "  continuation",
+      "- item two",
+      "",
+      "> quote line 1",
+      "> quote line 2",
+      "",
+      "```go",
+      'fmt.Println("closed")',
+      "```",
+      "",
+      "```ts",
+      "export function add(a: number, b: number) {",
+      "  return a + b;",
+      "}",
+      "```",
+      "",
+      "~~~bash",
+      "echo tilde",
+      "~~~",
+      "",
+      "Final paragraph.",
+    ].join("\n");
+
+    // Helper: evict any small streaming cache by parsing distinct unrelated docs.
+    const freshParse = (s: string) => {
+      for (let k = 0; k < 16; k++) parseBlocks(`evict-${k}-${s.length}`);
+      return parseBlocks(s);
+    };
+
+    // Stream forward in small steps covering mid-line, mid-table-delim, mid-fence, and fence close.
+    const streamed: ReturnType<typeof parseBlocks>[] = [];
+    for (let cut = 1; cut <= doc.length; cut += 5) {
+      streamed.push(parseBlocks(doc.slice(0, cut)));
+    }
+    streamed.push(parseBlocks(doc));
+
+    // Verify every single streamed snapshot equals an uncached fresh parse.
+    let idx = 0;
+    for (let cut = 1; cut <= doc.length; cut += 5) {
+      expect(streamed[idx]).toEqual(freshParse(doc.slice(0, cut)));
+      idx++;
+    }
+    expect(streamed[idx]).toEqual(freshParse(doc));
+
+    // Edge case: table delimiter initially matches 2 cols, then extends to 3 cols (reverts table into paragraph!).
+    const t1 = "hello\n| a | b |\n| - | -";
+    const t2 = "hello\n| a | b |\n| - | - | - |";
+    expect(parseBlocks(t1).map((b) => b.k)).toEqual(["p", "table"]);
+    expect(parseBlocks(t2)).toEqual(freshParse(t2));
+    expect(parseBlocks(t2).map((b) => b.k)).toEqual(["p"]);
+
+    // Edge case: CRLF streaming and truncation/edit.
+    const crlf1 = "# A\r\n\r\n```ts\r\nconst x = 1;\r";
+    const crlf2 = "# A\r\n\r\n```ts\r\nconst x = 1;\r\nconst y = 2;\r\n```";
+    expect(parseBlocks(crlf1)).toEqual(freshParse(crlf1));
+    expect(parseBlocks(crlf2)).toEqual(freshParse(crlf2));
+    expect(parseBlocks("# A\n\nshort")).toEqual(freshParse("# A\n\nshort"));
+
+    // Reference stability: finalized prefix blocks keep the same object reference while an open fence streams.
+    const open1 = "# Title\n\nParagraph.\n\n```ts\nconst a = 1;\n";
+    const open2 = `${open1}const b = 2;\n`;
+    const b1 = parseBlocks(open1);
+    const b2 = parseBlocks(open2);
+    expect(b2[0]).toBe(b1[0]);
+    expect(b2[1]).toBe(b1[1]);
+    expect(b2[2]).toEqual({ k: "code", lang: "ts", text: "const a = 1;\nconst b = 2;\n" });
+  });
 });

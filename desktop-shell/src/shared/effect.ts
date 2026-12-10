@@ -1,4 +1,5 @@
 import { Cause, Data, Deferred, Duration, Effect, Exit, Fiber, FiberId, Schedule } from "effect";
+import type { ArtifactConflict } from "./artifacts";
 
 // The app's async work is written as Effects (see docs/effect.md). Modules
 // keep their Promise APIs at the edge: callers, the IPC bridge and the UI
@@ -107,6 +108,7 @@ export class Backoff {
 export class RpcError extends Data.TaggedError("RpcError")<{
   readonly code: number;
   readonly message: string;
+  readonly artifact_conflict?: ArtifactConflict;
 }> {}
 
 // The IPC bridge itself rejected (main threw, or the arguments were

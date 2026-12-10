@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
+	"github.com/dev-dami/deck/internal/config"
 	deckagent "github.com/dev-dami/deck/internal/deck/agent"
 	deckconfig "github.com/dev-dami/deck/internal/deck/config"
 	"github.com/dev-dami/deck/internal/deck/peer"
@@ -18,8 +21,7 @@ import (
 	"github.com/dev-dami/deck/internal/message"
 	"github.com/dev-dami/deck/internal/pubsub"
 	"github.com/dev-dami/deck/internal/session"
-	"github.com/dev-dami/deck/internal/ui/styles"
-	"github.com/dev-dami/deck/internal/ui/tone"
+	"github.com/dev-dami/deck/internal/theme"
 	"github.com/dev-dami/deck/internal/usage"
 	"github.com/dev-dami/deck/pkg/rpc/deckv1"
 )
@@ -43,6 +45,7 @@ const (
 	ChangeLease     DeckChangeKind = "lease"
 	ChangeHighlight DeckChangeKind = "highlight"
 	ChangeSummary   DeckChangeKind = "summary"
+	ChangeArtifact  DeckChangeKind = "artifact"
 	// ChangeQuestion: an agent asks the person (Question); ChangeQuestionGone:
 	// it was answered (Answered), declined or withdrawn.
 	ChangeQuestion     DeckChangeKind = "question"
@@ -53,6 +56,7 @@ const (
 // store: the TUI learns of these through its program, the remote through
 // SubscribeDeck. Every change names its session.
 type DeckChange struct {
+	Artifact  *deckv1.ArtifactSummary
 	Highlight *deckv1.HighlightItem
 	Summary   *deckv1.AgentSummary
 	Kind      DeckChangeKind
@@ -71,10 +75,10 @@ type DeckChange struct {
 	Answered bool
 }
 
-// Theme is the TUI's resolved palette and each agent kind's tone, for a
-// client that draws with CSS instead of lipgloss.
+// Theme is the resolved palette and each agent kind's tone, for a
+// client that draws with CSS or native UI.
 type Theme struct {
-	// Palette maps styles palette tokens (its JSON names) to "#rrggbb".
+	// Palette maps theme palette tokens (its JSON names) to "#rrggbb".
 	Palette map[string]string
 	Kinds   map[string]KindTone
 }
@@ -438,40 +442,301 @@ func (w *DeckWorkspace) EditMessage(ctx context.Context, sessionID, messageID, t
 	return w.app.Messages.Update(ctx, row)
 }
 
+type trackedThemeFile struct {
+	path    string
+	modUnix int64
+	size    int64
+}
+
+type themeCache struct {
+	mu         sync.Mutex
+	valid      bool
+	name       string
+	globalEnv  string
+	themesDir  string
+	dirExists  bool
+	dirModUnix int64
+	files      []trackedThemeFile
+	theme      Theme
+	version    uint64
+}
+
 // Theme implements [RemoteControl]: the configured theme's resolved
-// palette and each agent kind's tone as the TUI draws it now.
+// palette and each agent kind's tone. Results are cached by configured name
+// and custom theme directory/file metadata so repeated polls do not
+// re-resolve or re-allocate the palette when unchanged.
 func (w *DeckWorkspace) Theme() Theme {
+	t, _ := w.cachedTheme()
+	return t
+}
+
+// ThemeIfChanged returns the resolved theme and a monotonically increasing
+// version when the theme differs from lastVersion, or (Theme{}, lastVersion,
+// false) without allocating a palette when unchanged.
+func (w *DeckWorkspace) ThemeIfChanged(lastVersion uint64) (Theme, uint64, bool) {
+	t, ver := w.cachedTheme()
+	if ver == lastVersion {
+		return Theme{}, ver, false
+	}
+	return t, ver, true
+}
+
+func (w *DeckWorkspace) cachedTheme() (Theme, uint64) {
 	name := ""
 	if cfg := w.Config(); cfg != nil && cfg.Options != nil && cfg.Options.TUI != nil {
 		name = cfg.Options.TUI.ActiveTheme
 	}
-	return themeFor(name)
+	if name == "" {
+		name = theme.DefaultThemeName()
+	}
+
+	c := &w.themeCache
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	globalEnv := os.Getenv("DECK_GLOBAL_CONFIG")
+	if !c.valid || c.globalEnv != globalEnv {
+		c.themesDir = filepath.Join(filepath.Dir(config.GlobalConfig()), "themes")
+		c.globalEnv = globalEnv
+		c.valid = false
+	}
+
+	var dirExists bool
+	var dirModUnix int64
+	if fi, err := os.Stat(c.themesDir); err == nil && fi.IsDir() {
+		dirExists = true
+		dirModUnix = fi.ModTime().UnixNano()
+	}
+
+	if c.valid &&
+		c.name == name &&
+		c.dirExists == dirExists &&
+		c.dirModUnix == dirModUnix &&
+		trackedThemeFilesUnchanged(c.files) {
+		return c.theme, c.version
+	}
+
+	files := resolveThemeFiles(c.themesDir, name, dirExists)
+	next := themeFor(name)
+	if !c.valid || !themeEqual(c.theme, next) {
+		c.theme = next
+		c.version++
+	}
+	c.name = name
+	c.dirExists = dirExists
+	c.dirModUnix = dirModUnix
+	c.files = files
+	c.valid = true
+	return c.theme, c.version
+}
+
+func trackedThemeFilesUnchanged(files []trackedThemeFile) bool {
+	for _, f := range files {
+		fi, err := os.Stat(f.path)
+		if err != nil || fi.IsDir() {
+			return false
+		}
+		if fi.ModTime().UnixNano() != f.modUnix || fi.Size() != f.size {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveThemeFiles walks name and its "base" inheritance chain in themesDir
+// (using strings.EqualFold lookup matching internal/theme) and returns metadata
+// for every custom theme file involved so in-place edits to child or parent
+// files invalidate the cache.
+func resolveThemeFiles(themesDir, name string, dirExists bool) []trackedThemeFile {
+	if !dirExists {
+		return nil
+	}
+
+	var (
+		entriesLoaded bool
+		entries       []os.DirEntry
+	)
+	findFile := func(key string) (string, os.FileInfo, bool) {
+		direct := filepath.Join(themesDir, key+".json")
+		if fi, err := os.Stat(direct); err == nil && !fi.IsDir() {
+			return direct, fi, true
+		}
+		if !entriesLoaded {
+			entries, _ = os.ReadDir(themesDir)
+			entriesLoaded = true
+		}
+		target := key + ".json"
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.EqualFold(entry.Name(), target) {
+				p := filepath.Join(themesDir, entry.Name())
+				if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+					return p, fi, true
+				}
+			}
+		}
+		return "", nil, false
+	}
+
+	normalize := func(n string) string {
+		k := strings.ToLower(n)
+		switch k {
+		case "", "charmtone", "charmtone-panther":
+			return theme.DefaultThemeName()
+		default:
+			return k
+		}
+	}
+
+	var files []trackedThemeFile
+	visited := map[string]bool{}
+	seenPath := map[string]bool{}
+	var walk func(n string)
+	walk = func(n string) {
+		key := normalize(n)
+		if visited[key] {
+			return
+		}
+		visited[key] = true
+
+		p, fi, ok := findFile(key)
+		if !ok {
+			// If themeFor falls back to "deck", also track any custom deck.json.
+			if key != theme.DefaultThemeName() {
+				walk(theme.DefaultThemeName())
+			}
+			return
+		}
+		if !seenPath[p] {
+			seenPath[p] = true
+			files = append(files, trackedThemeFile{
+				path:    p,
+				modUnix: fi.ModTime().UnixNano(),
+				size:    fi.Size(),
+			})
+		}
+
+		data, err := os.ReadFile(p)
+		if err != nil {
+			walk(theme.DefaultThemeName())
+			return
+		}
+		var hdr struct {
+			Base string `json:"base"`
+		}
+		if err := json.Unmarshal(data, &hdr); err != nil {
+			walk(theme.DefaultThemeName())
+			return
+		}
+		base := hdr.Base
+		if base == "" {
+			base = theme.DefaultThemeName()
+		}
+		if strings.EqualFold(base, key) {
+			return
+		}
+		walk(base)
+	}
+
+	walk(name)
+	return files
+}
+
+func themeEqual(a, b Theme) bool {
+	return maps.Equal(a.Palette, b.Palette) && maps.Equal(a.Kinds, b.Kinds)
 }
 
 // themeFor resolves a theme by name, falling back to Deck's own.
 func themeFor(name string) Theme {
 	if name == "" {
-		name = styles.DefaultThemeName()
+		name = theme.DefaultThemeName()
 	}
-	tf, err := styles.ExportResolvedPalette(name)
+	tf, err := theme.ExportResolvedPalette(name)
 	if err != nil {
-		tf, err = styles.ExportResolvedPalette("deck")
+		tf, err = theme.ExportResolvedPalette("deck")
 	}
-	t := Theme{Palette: map[string]string{}, Kinds: map[string]KindTone{}}
+	var palette map[string]string
 	if err == nil {
-		if data, err := json.Marshal(tf.Palette); err == nil {
-			_ = json.Unmarshal(data, &t.Palette)
+		palette = paletteToMap(tf.Palette)
+		// A theme file names a colour of Deck's palette by its name ("canvas",
+		// "signal"); a client wants the "#rrggbb" it stands for.
+		for token, v := range palette {
+			if hex, ok := theme.ByName(v); ok {
+				palette[token] = hex
+			}
 		}
+	} else {
+		palette = map[string]string{}
 	}
-	// A theme file names a colour of Deck's palette by its name ("canvas",
-	// "signal"); a client wants the "#rrggbb" it stands for.
-	for token, v := range t.Palette {
-		if hex, ok := tone.ByName(v); ok {
-			t.Palette[token] = hex
-		}
-	}
+	kinds := make(map[string]KindTone, len(deckconfig.Kinds))
 	for _, kind := range deckconfig.Kinds {
-		t.Kinds[kind] = KindTone{Tint: tone.Hex(tone.Tint(kind)), Mark: tone.Mark(kind)}
+		kinds[kind] = KindTone{Tint: theme.Hex(theme.Tint(kind)), Mark: theme.Mark(kind)}
 	}
-	return t
+	return Theme{Palette: palette, Kinds: kinds}
+}
+
+// paletteToMap projects a resolved theme.Palette into its wire JSON token map
+// without JSON marshal/unmarshal round-tripping.
+func paletteToMap(p theme.Palette) map[string]string {
+	m := make(map[string]string, 55)
+	set := func(k, v string) {
+		if v != "" {
+			m[k] = v
+		}
+	}
+	set("primary", p.Primary)
+	set("secondary", p.Secondary)
+	set("accent", p.Accent)
+	set("keyword", p.Keyword)
+	set("fg_base", p.FgBase)
+	set("fg_subtle", p.FgSubtle)
+	set("fg_more_subtle", p.FgMoreSubtle)
+	set("fg_most_subtle", p.FgMostSubtle)
+	set("bg_base", p.BgBase)
+	set("bg_most_visible", p.BgMostVisible)
+	set("bg_less_visible", p.BgLessVisible)
+	set("bg_least_visible", p.BgLeastVisible)
+	set("on_primary", p.OnPrimary)
+	set("separator", p.Separator)
+	set("destructive", p.Destructive)
+	set("error", p.Error)
+	set("warning", p.Warning)
+	set("warning_subtle", p.WarningSubtle)
+	set("attention", p.Attention)
+	set("busy", p.Busy)
+	set("info", p.Info)
+	set("info_more_subtle", p.InfoMoreSubtle)
+	set("info_most_subtle", p.InfoMostSubtle)
+	set("success", p.Success)
+	set("success_more_subtle", p.SuccessMoreSubtle)
+	set("success_most_subtle", p.SuccessMostSubtle)
+	set("diff_insert_fg", p.DiffInsertFg)
+	set("diff_insert_code_bg", p.DiffInsertCodeBg)
+	set("diff_insert_gutter_bg", p.DiffInsertGutterBg)
+	set("diff_delete_fg", p.DiffDeleteFg)
+	set("diff_delete_code_bg", p.DiffDeleteCodeBg)
+	set("diff_delete_gutter_bg", p.DiffDeleteGutterBg)
+	set("yolo", p.Yolo)
+	set("plan", p.Plan)
+	set("plan_more_subtle", p.PlanMoreSubtle)
+	set("button", p.Button)
+	set("button_subtle", p.ButtonSubtle)
+	set("button_inactive", p.ButtonInactive)
+	set("button_hovered", p.ButtonHovered)
+	set("ansi_black", p.AnsiBlack)
+	set("ansi_red", p.AnsiRed)
+	set("ansi_green", p.AnsiGreen)
+	set("ansi_yellow", p.AnsiYellow)
+	set("ansi_blue", p.AnsiBlue)
+	set("ansi_magenta", p.AnsiMagenta)
+	set("ansi_cyan", p.AnsiCyan)
+	set("ansi_white", p.AnsiWhite)
+	set("ansi_bright_black", p.AnsiBrightBlack)
+	set("ansi_bright_red", p.AnsiBrightRed)
+	set("ansi_bright_green", p.AnsiBrightGreen)
+	set("ansi_bright_yellow", p.AnsiBrightYellow)
+	set("ansi_bright_blue", p.AnsiBrightBlue)
+	set("ansi_bright_magenta", p.AnsiBrightMagenta)
+	set("ansi_bright_cyan", p.AnsiBrightCyan)
+	set("ansi_bright_white", p.AnsiBrightWhite)
+	return m
 }

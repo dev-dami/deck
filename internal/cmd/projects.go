@@ -2,10 +2,10 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"text/tabwriter"
 
-	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/charmbracelet/x/term"
 	"github.com/dev-dami/deck/internal/projects"
 	"github.com/spf13/cobra"
@@ -49,18 +49,12 @@ deck projects --json
 		}
 
 		if term.IsTerminal(os.Stdout.Fd()) {
-			// We're in a TTY: make it fancy.
-			t := table.New().
-				Border(lipgloss.RoundedBorder()).
-				StyleFunc(func(row, col int) lipgloss.Style {
-					return lipgloss.NewStyle().Padding(0, 2)
-				}).
-				Headers("Path", "Data Dir", "Last Accessed")
-
+			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+			fmt.Fprintln(tw, "Path\tData Dir\tLast Accessed")
 			for _, p := range projectList {
-				t.Row(p.Path, p.DataDir, p.LastAccessed.Local().Format("2006-01-02 15:04"))
+				fmt.Fprintf(tw, "%s\t%s\t%s\n", p.Path, p.DataDir, p.LastAccessed.Local().Format("2006-01-02 15:04"))
 			}
-			lipgloss.Println(t)
+			_ = tw.Flush()
 			return nil
 		}
 

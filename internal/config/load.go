@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"testing"
 
 	"charm.land/catwalk/pkg/catwalk"
 	powernapConfig "github.com/charmbracelet/x/powernap/pkg/config"
@@ -30,8 +29,6 @@ import (
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
-
-const defaultCatwalkURL = "https://catwalk.charm.land"
 
 // Load loads the configuration from the default paths and returns a
 // ConfigStore that owns both the pure-data Config and all runtime state.
@@ -191,34 +188,6 @@ func mustMarshalConfig(cfg *Config) []byte {
 		return []byte("{}")
 	}
 	return data
-}
-
-func PushPopDeckEnv() func() {
-	var found []string
-	for _, ev := range os.Environ() {
-		if strings.HasPrefix(ev, "DECK_") {
-			pair := strings.SplitN(ev, "=", 2)
-			if len(pair) != 2 {
-				continue
-			}
-			found = append(found, strings.TrimPrefix(pair[0], "DECK_"))
-		}
-	}
-	backups := make(map[string]string)
-	for _, ev := range found {
-		backups[ev] = os.Getenv(ev)
-	}
-
-	for _, ev := range found {
-		os.Setenv(ev, os.Getenv("DECK_"+ev))
-	}
-
-	restore := func() {
-		for k, v := range backups {
-			os.Setenv(k, v)
-		}
-	}
-	return restore
 }
 
 func (c *Config) configureProviders(ctx context.Context, store *ConfigStore, env env.Env, resolver VariableResolver, knownProviders []catwalk.Provider) error {
@@ -784,46 +753,6 @@ func loadFromBytes(configs [][]byte) (*Config, error) {
 	return &config, nil
 }
 
-func hasAWSCredentials(env env.Env) bool {
-	if env.Get("AWS_BEARER_TOKEN_BEDROCK") != "" {
-		return true
-	}
-
-	if env.Get("AWS_ACCESS_KEY_ID") != "" && env.Get("AWS_SECRET_ACCESS_KEY") != "" {
-		return true
-	}
-
-	if env.Get("AWS_PROFILE") != "" || env.Get("AWS_DEFAULT_PROFILE") != "" {
-		return true
-	}
-
-	if env.Get("AWS_REGION") != "" || env.Get("AWS_DEFAULT_REGION") != "" {
-		return true
-	}
-
-	if env.Get("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") != "" ||
-		env.Get("AWS_CONTAINER_CREDENTIALS_FULL_URI") != "" {
-		return true
-	}
-
-	// File-based credential discovery requires filesystem stats, so do it
-	// last and skip it under test. Checking testing.Testing() before the
-	// os.Stat call (rather than after, in the && tail) ensures the syscall
-	// is never issued during tests, where it otherwise ran unconditionally
-	// and only had its result discarded.
-	if testing.Testing() {
-		return false
-	}
-	if _, err := os.Stat(filepath.Join(home.Dir(), ".aws/credentials")); err == nil {
-		return true
-	}
-	if _, err := os.Stat(filepath.Join(home.Dir(), ".aws/login")); err == nil {
-		return true
-	}
-
-	return false
-}
-
 // migrateDisableNotifications migrates the deprecated disable_notifications
 // and notification_style fields to the unified notifications field. It checks
 // both the user config (~/.config) and data config (~/.local) files. If
@@ -927,25 +856,6 @@ func shellConfigSibling(jsonPath string) string {
 func isShellConfig(path string) bool {
 	base := filepath.Base(path)
 	return base == appName+"rc" || base == "."+appName+"rc"
-}
-
-// GlobalCacheDir returns the path to the global cache directory for the
-// application.
-func GlobalCacheDir() string {
-	if deckCache := os.Getenv("DECK_CACHE_DIR"); deckCache != "" {
-		return deckCache
-	}
-	if xdgCacheHome := os.Getenv("XDG_CACHE_HOME"); xdgCacheHome != "" {
-		return filepath.Join(xdgCacheHome, appName)
-	}
-	if runtime.GOOS == "windows" {
-		localAppData := cmp.Or(
-			os.Getenv("LOCALAPPDATA"),
-			filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Local"),
-		)
-		return filepath.Join(localAppData, appName, "cache")
-	}
-	return filepath.Join(home.Dir(), ".cache", appName)
 }
 
 // ProjectConfigs returns list of current project configs paths.

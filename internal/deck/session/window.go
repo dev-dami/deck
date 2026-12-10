@@ -6,8 +6,6 @@ import (
 	"iter"
 	"sort"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/store"
 )
 
@@ -65,7 +63,11 @@ type logDisk struct {
 	// from elsewhere): n then stops growing, and only what was read or
 	// written before can leave memory.
 	synced bool
-	fix    *logFix
+	// hasLegacy is true when any entry loaded from disk was rewritten by
+	// canonical (legacy user_text event), so raw-copying the file on Fork
+	// would differ from re-encoding canonicalized entries.
+	hasLegacy bool
+	fix       *logFix
 }
 
 // logFix is what Resume does to an entry as it was stored, for entries
@@ -280,13 +282,13 @@ func (t *thread) history() History { return History{t: t, v: t.view()} }
 
 // All yields the messages in order. A part of the log that cannot be read
 // back from the store ends them early.
-func (h History) All() iter.Seq[tea.Msg] {
-	return func(yield func(tea.Msg) bool) {
+func (h History) All() iter.Seq[any] {
+	return func(yield func(any) bool) {
 		if h.t == nil {
 			return
 		}
 		_ = h.v.each(0, h.v.size(), func(_ int, e store.Entry) bool {
-			var msg tea.Msg
+			var msg any
 			if e.Type == store.EntryRevert || e.Type == store.EntryUnrevert {
 				h.t.mu.Lock()
 				msg = h.t.revertMsgLocked(e)
@@ -300,8 +302,8 @@ func (h History) All() iter.Seq[tea.Msg] {
 }
 
 // Msgs is every message at once.
-func (h History) Msgs() []tea.Msg {
-	var out []tea.Msg
+func (h History) Msgs() []any {
+	var out []any
 	for msg := range h.All() {
 		out = append(out, msg)
 	}

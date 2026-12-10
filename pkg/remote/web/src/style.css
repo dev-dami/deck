@@ -1109,6 +1109,19 @@ a.row:active,
   text-align: center;
 }
 
+.msg-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.msg-turn-end {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
 .agent-name {
   display: flex;
   align-items: baseline;
@@ -1248,6 +1261,10 @@ span.agent-name {
 
 .state-blocked {
   color: var(--warning-foreground);
+}
+
+.state-handoff {
+  color: var(--text-muted);
 }
 
 .handoff-body {

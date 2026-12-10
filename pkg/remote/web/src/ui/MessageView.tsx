@@ -5,7 +5,7 @@ import type { AgentLine, Message, Part, Theme } from "../protocol";
 import { formatRoute } from "../route";
 import { briefOf } from "../subthreads";
 import { kindColour, kindMark } from "../theme";
-import { type Chunk, groupParts, messageText } from "../transcript";
+import { type Chunk, groupParts, messageText, turnEndBadge } from "../transcript";
 import { DiffView } from "./DiffView";
 import { useAppState, useController } from "./hooks";
 import { Markdown } from "./Markdown";
@@ -355,9 +355,21 @@ export function MessageView({ message, roster, online }: MessageViewProps) {
     );
   }
   const hue = kindColour(roster.find((a) => a.id === message.agent)?.kind ?? "");
+  const turnEnd = turnEndBadge(message);
   return (
     <article class="msg msg-assistant">
-      {message.agent !== undefined ? <AgentName agentId={message.agent} roster={roster} /> : null}
+      {message.agent !== undefined || turnEnd !== null ? (
+        <header class="msg-head">
+          {message.agent !== undefined ? (
+            <AgentName agentId={message.agent} roster={roster} inline />
+          ) : null}
+          {turnEnd !== null ? (
+            <span class={`msg-turn-end state-${turnEnd}`} data-turn-end={turnEnd}>
+              {turnEnd}
+            </span>
+          ) : null}
+        </header>
+      ) : null}
       {chunks.map((c, i) => (
         <ChunkView key={i} chunk={c} user={false} roster={roster} hue={hue} />
       ))}

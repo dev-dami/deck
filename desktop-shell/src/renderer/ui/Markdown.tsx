@@ -1,11 +1,11 @@
 import { type Block, type Inline, parseBlocks } from "@web/markdown";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Check, Copy } from "./icons";
 import { CodeBlock } from "./Syntax";
 
 // A fenced block as a card: the code, and in its corner the language and a
 // copy button that shows on hover.
-function CodeCard({ text, lang }: { text: string; lang: string }) {
+const CodeCard = memo(function CodeCard({ text, lang }: { text: string; lang: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -36,7 +36,7 @@ function CodeCard({ text, lang }: { text: string; lang: string }) {
       </button>
     </div>
   );
-}
+});
 
 // The node tree from the shared markdown parser becomes elements with text
 // children only; no string from Deck ever becomes markup. Links are http(s)
@@ -116,7 +116,19 @@ function renderBlock(b: Block, i: number): ReactNode {
   }
 }
 
-export function Markdown({ text }: { text: string }) {
+// Finalized blocks keep the same object reference across streaming deltas
+// (markdown.ts), so memo skips re-rendering everything above the active tail.
+const BlockView = memo(function BlockView({ b }: { b: Block }) {
+  return renderBlock(b, 0);
+});
+
+export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const blocks = useMemo(() => parseBlocks(text), [text]);
-  return <div className="md">{blocks.map(renderBlock)}</div>;
-}
+  return (
+    <div className="md">
+      {blocks.map((b, i) => (
+        <BlockView key={i} b={b} />
+      ))}
+    </div>
+  );
+});

@@ -13,6 +13,25 @@ import { runPromise } from "../shared/effect";
 const MARK = "__DECK_PATH__";
 const TIMEOUT_MS = 4000;
 
+// Bare system-only directories typical of macOS Dock/Finder (launchd) or a
+// minimal POSIX GUI launcher before user shell rc files (nvm, mise, asdf,
+// Homebrew, etc.) have been evaluated.
+const BARE_SYSTEM_DIRS = new Set(["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/Library/Apple/usr/bin"]);
+
+// Reports whether PATH contains only bare system directories (or is empty) on
+// POSIX, meaning user shell rc managers have not populated it yet. Always
+// false on Windows.
+export function isBarePath(pathValue: string | undefined, platform: NodeJS.Platform = process.platform): boolean {
+  const sep = platform === "win32" ? ";" : ":";
+  if (platform === "win32") return false;
+  const parts = (pathValue ?? "")
+    .split(sep)
+    .map((dir) => (dir.length > 1 ? dir.replace(/\/+$/, "") : dir))
+    .filter((dir) => dir !== "");
+  if (parts.length === 0) return true;
+  return parts.every((dir) => BARE_SYSTEM_DIRS.has(dir));
+}
+
 // The usual places the agent CLIs install to.
 export function wellKnownDirs(home: string = homedir()): string[] {
   return [
@@ -75,10 +94,83 @@ export function loginShellPath(env: NodeJS.ProcessEnv = process.env): Promise<st
   return runPromise(loginShellPathEffect(env));
 }
 
+// The PATH the engine can use immediately, without waiting for a login
+// shell: the app's own PATH plus the well-known install folders.
+export function immediateEnginePath(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
+  return mergePath(env["PATH"], wellKnownDirs(home).join(delimiter));
+}
+
 // The PATH the engine runs with: the app's own, the login shell's, then
 // the well-known folders.
 export function enginePath(env: NodeJS.ProcessEnv = process.env): Promise<string> {
   return runPromise(
     loginShellPathEffect(env).pipe(Effect.map((login) => mergePath(env["PATH"], login ?? undefined, wellKnownDirs().join(delimiter)))),
   );
+}
+
+export interface EnginePath {
+  readonly immediate: string;
+  readonly bare: boolean;
+  // Starts resolving the login shell's PATH in the background if not already
+  // started. Safe to call multiple times.
+  warm(): void;
+  // Resolves the full PATH including the login shell.
+  full(): Promise<string>;
+  // Returns immediately on Windows, when the login shell already finished, or
+  // when env.PATH is already populated and an agent CLI is discoverable on the
+  // immediate PATH (warming the login shell in the background). On bare POSIX
+  // GUI launches (e.g. macOS Dock /usr/bin:/bin:/usr/sbin:/sbin), waits for
+  // the bounded login shell so the first engine receives all CLIs from custom
+  // PATH managers (nvm, mise, asdf, shell rc).
+  forEngine(hasKnownCli: (path: string) => boolean): Promise<string>;
+}
+
+export function createEnginePath(
+  env: NodeJS.ProcessEnv = process.env,
+  loadLogin: () => Promise<string | null> = () => loginShellPath(env),
+  home: string = homedir(),
+  platform: NodeJS.Platform = process.platform,
+): EnginePath {
+  const immediate = immediateEnginePath(env, home);
+  const bare = isBarePath(env["PATH"], platform);
+  const wellKnown = wellKnownDirs(home).join(delimiter);
+  let pending: Promise<string> | null = null;
+  let resolved: string | null = null;
+
+  const full = (): Promise<string> => {
+    if (resolved !== null) return Promise.resolve(resolved);
+    if (platform === "win32") {
+      resolved = immediate;
+      return Promise.resolve(resolved);
+    }
+    if (pending === null) {
+      pending = loadLogin()
+        .catch(() => null)
+        .then((login) => {
+          resolved = mergePath(env["PATH"], login ?? undefined, wellKnown);
+          return resolved;
+        });
+    }
+    return pending;
+  };
+
+  return {
+    immediate,
+    bare,
+    warm: () => {
+      void full();
+    },
+    full,
+    forEngine: (hasKnownCli) => {
+      if (resolved !== null) return Promise.resolve(resolved);
+      if (platform === "win32") return Promise.resolve(immediate);
+      if (!bare && hasKnownCli(immediate)) {
+        // Defer background shell probe off the current turn so execFile fork
+        // does not add latency to the engine spawn call.
+        setImmediate(() => void full());
+        return Promise.resolve(immediate);
+      }
+      return full();
+    },
+  };
 }

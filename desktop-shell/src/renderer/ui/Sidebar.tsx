@@ -1,4 +1,4 @@
-import { isTop, nest } from "../subthreads";
+import { isTop, nest } from "@web/subthreads";
 import type { Session, Theme } from "@web/protocol";
 import type { Link } from "@web/state";
 import { sessionTitle } from "@web/state";

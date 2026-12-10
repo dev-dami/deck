@@ -5,8 +5,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/config"
@@ -163,7 +161,7 @@ func TestQuestionToAPeerGoesToTheUser(t *testing.T) {
 	if len(res) != 1 || !strings.HasPrefix(res[0], "not sent to codex: agents do not ask each other questions") {
 		t.Fatalf("result = %q", res)
 	}
-	if n := r.c.count(func(m tea.Msg) bool {
+	if n := r.c.count(func(m any) bool {
 		n, ok := m.(NoticeMsg)
 		return ok && strings.Contains(n.Text, "claude has a question") && strings.Contains(n.Text, "should the cache be per thread?")
 	}); n != 1 {

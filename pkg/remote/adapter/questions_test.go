@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/stretchr/testify/require"
 
 	deckagent "github.com/dev-dami/deck/internal/deck/agent"
@@ -56,8 +55,8 @@ func (r *askRC) AnswerQuestion(sid, id string, answers map[string]deckagent.Answ
 func newAskRig(t *testing.T) (*rig, *askRC) {
 	t.Helper()
 	rc := &askRC{fakeRC: newRC()}
-	r := &rig{core: newCore(), rc: rc.fakeRC, app: make(chan pubsub.Event[tea.Msg], 16)}
-	events := func(context.Context) <-chan pubsub.Event[tea.Msg] { return r.app }
+	r := &rig{core: newCore(), rc: rc.fakeRC, app: make(chan pubsub.Event[any], 16)}
+	events := func(context.Context) <-chan pubsub.Event[any] { return r.app }
 	r.b = NewWith(r.core, rc, nil, fakeRoster{}, events, "v", "proj")
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

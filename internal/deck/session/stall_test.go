@@ -6,8 +6,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 )
@@ -169,7 +167,7 @@ func TestFullLevelReplansOnceThenPauses(t *testing.T) {
 	var p PausedMsg
 	waitFor(t, "the second stall", func() bool { var ok bool; p, ok = stalled(r); return ok })
 	has(t, p.Reason, "took 3 turns in a row")
-	replans := r.c.count(func(m tea.Msg) bool {
+	replans := r.c.count(func(m any) bool {
 		n, ok := m.(NoticeMsg)
 		return ok && strings.HasPrefix(n.Text, "stalled: ") && strings.Contains(n.Text, "Deck asked claude to re-plan")
 	})
@@ -195,7 +193,7 @@ func TestFullLevelReplansOnceThenPauses(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "a second re-plan after the person spoke", func() bool {
-		return r.c.count(func(m tea.Msg) bool {
+		return r.c.count(func(m any) bool {
 			n, ok := m.(NoticeMsg)
 			return ok && strings.Contains(n.Text, "Deck asked claude to re-plan")
 		}) == before+1

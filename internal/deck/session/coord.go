@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/bmatcuk/doublestar/v4"
-	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/config"
@@ -310,7 +309,7 @@ func (m *Manager) gate(b *agentState, p string, max time.Duration) gateResult {
 	}
 	root := m.subRoot(b)
 	now := time.Now()
-	var msgs []tea.Msg
+	var msgs []any
 	t.mu.Lock()
 	rel, ok := relTo(root, t.dir, p)
 	if !ok {
@@ -428,8 +427,8 @@ func handoffText(rel, owner, changes string, a FileAsk) string {
 // breakLoops releases the asks that, with ask, would make members wait on
 // each other in a loop: the ask of the loop whose owner is ask's asker. Its
 // asker goes ahead; ask's owner can then answer. t.mu is held.
-func (m *Manager) breakLoops(t *thread, ask *fileAsk, now time.Time) []tea.Msg {
-	var msgs []tea.Msg
+func (m *Manager) breakLoops(t *thread, ask *fileAsk, now time.Time) []any {
+	var msgs []any
 	seen := map[string]bool{}
 	var walk func(member string) bool
 	// walk follows the waits from member and releases the ask into the asker.
@@ -493,7 +492,7 @@ func (m *Manager) settle(t *thread, ask *fileAsk, state AskState, answer, by str
 // settleLocked settles a pending ask: a handoff makes the asker the file's
 // owner, and an ask the owner has not been told of yet no longer starts its
 // turn. t.mu is held.
-func (m *Manager) settleLocked(t *thread, ask *fileAsk, state AskState, answer, by string, now time.Time) tea.Msg {
+func (m *Manager) settleLocked(t *thread, ask *fileAsk, state AskState, answer, by string, now time.Time) any {
 	ask.State, ask.Answer, ask.By = state, clipText(answer, 2000), by
 	if state != AskHeld {
 		t.coord.add(ask.key, fileEvent{member: ask.From, at: now})
@@ -508,7 +507,7 @@ func (m *Manager) settleLocked(t *thread, ask *fileAsk, state AskState, answer, 
 // releaseAsks settles the pending asks of t that match, with why.
 func (m *Manager) releaseAsks(t *thread, match func(*fileAsk) bool, why string) {
 	now := time.Now()
-	var msgs []tea.Msg
+	var msgs []any
 	t.mu.Lock()
 	for _, a := range t.coord.asks {
 		if a.State == AskPending && match(a) {
@@ -530,7 +529,7 @@ func (m *Manager) ownerDone(t *thread, o *agentState, final string) {
 	}
 	now := time.Now()
 	final = strings.TrimSpace(final)
-	var msgs []tea.Msg
+	var msgs []any
 	t.mu.Lock()
 	leases := t.liveLeases(now)
 	held := func(rel string) bool {
@@ -589,7 +588,7 @@ func (m *Manager) answerAsks(o *agentState, path, text string, wait bool) (strin
 		state = AskHeld
 	}
 	now := time.Now()
-	var msgs []tea.Msg
+	var msgs []any
 	var who []string
 	t.mu.Lock()
 	for _, a := range t.coord.asks {
@@ -617,7 +616,7 @@ func orAll(path string) string {
 // message to: the message is the answer.
 func (m *Manager) answerBySend(t *thread, from *agentState, to []*agentState, text string) {
 	now := time.Now()
-	var msgs []tea.Msg
+	var msgs []any
 	t.mu.Lock()
 	for _, a := range t.coord.asks {
 		if a.State != AskPending || a.To != from.id {

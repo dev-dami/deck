@@ -268,4 +268,65 @@ describe("buildTurns: subagents agent.spawn started", () => {
     expect(next[0]).not.toBe(first[0]);
     expect(next[0]!.parent).toBe("claude-1");
   });
+
+  test("incremental streaming tail updates, appends, late tool_results, middle edits, and deletes match fresh buildTurns", () => {
+    const isMsg = (r: Message | { note: string }): r is Message => "role" in r;
+    const parentOf = (a: string) => (a.includes("/") ? a.slice(0, a.indexOf("/")) : null);
+    const fresh = (rows: readonly (Message | { note: string })[]) =>
+      buildTurns(rows, isMsg, undefined, (a) => parentOf(a));
+
+    const u1 = msg("user", [say("start")]);
+    const a1 = msg("assistant", [say("working"), call("c1", "Read", "a.ts")], "claude");
+    const r1 = msg("assistant", [result("c1", "ok")]);
+    const s1 = msg("assistant", [say("sub step")], "claude/sub");
+    const a2 = msg("assistant", [say("tail 0")], "claude", false);
+    const note = { note: "reverted a.ts" };
+
+    let rows: (Message | { note: string })[] = [u1, a1, r1, s1, note, a2];
+    let out = buildTurns(rows, isMsg, undefined, parentOf);
+    let prev = new Map(out.filter(isTurn).map((t) => [t.id, t]));
+    expect(out).toEqual(fresh(rows));
+
+    // Tail streaming text deltas (in-place update of last message)
+    const firstTurnBefore = out[1];
+    for (let i = 1; i <= 5; i++) {
+      rows = [...rows.slice(0, -1), { ...a2, parts: [say(`tail ${i}`)], finished: i === 5 }];
+      out = buildTurns(rows, isMsg, prev, parentOf);
+      expect(out).toEqual(fresh(rows));
+      expect(out[1]).toBe(firstTurnBefore);
+      prev = new Map(out.filter(isTurn).map((t) => [t.id, t]));
+    }
+
+    // Tail append: new assistant message with tool_call, then late tool_result for it, then another streaming message
+    const a3 = msg("assistant", [call("c2", "Bash", "npm test")], "claude", false);
+    rows = [...rows, a3];
+    out = buildTurns(rows, isMsg, prev, parentOf);
+    expect(out).toEqual(fresh(rows));
+    prev = new Map(out.filter(isTurn).map((t) => [t.id, t]));
+
+    const r2 = msg("assistant", [result("c2", "PASS")]);
+    rows = [...rows, r2];
+    out = buildTurns(rows, isMsg, prev, parentOf);
+    expect(out).toEqual(fresh(rows));
+    prev = new Map(out.filter(isTurn).map((t) => [t.id, t]));
+
+    // Tail append: user message closes subagent scope, followed by same subagent name starting a new turn
+    const u2 = msg("user", [say("next")]);
+    const s2 = msg("assistant", [say("fresh sub")], "claude/sub");
+    rows = [...rows, u2, s2];
+    out = buildTurns(rows, isMsg, prev, parentOf);
+    expect(out).toEqual(fresh(rows));
+    prev = new Map(out.filter(isTurn).map((t) => [t.id, t]));
+
+    // Middle edit and deletion
+    const edited = [...rows];
+    edited[1] = { ...a1, parts: [say("working edited"), call("c1", "Read", "a.ts")] };
+    out = buildTurns(edited, isMsg, prev, parentOf);
+    expect(out).toEqual(fresh(edited));
+    prev = new Map(out.filter(isTurn).map((t) => [t.id, t]));
+
+    const deleted = edited.filter((_, i) => i !== 4);
+    out = buildTurns(deleted, isMsg, prev, parentOf);
+    expect(out).toEqual(fresh(deleted));
+  });
 });

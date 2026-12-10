@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/config"
@@ -248,7 +246,7 @@ func (g *gatedAdapter) release() { g.opened.Do(func() { close(g.open) }) }
 
 type collector struct {
 	mu   sync.Mutex
-	msgs []tea.Msg
+	msgs []any
 	stop chan struct{}
 }
 
@@ -270,10 +268,10 @@ func collect(t *testing.T, m *Manager) *collector {
 	return c
 }
 
-func (c *collector) all() []tea.Msg {
+func (c *collector) all() []any {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return append([]tea.Msg(nil), c.msgs...)
+	return append([]any(nil), c.msgs...)
 }
 
 func (c *collector) events(f func(EventMsg) bool) []EventMsg {
@@ -300,7 +298,7 @@ func (c *collector) relays() []RelayMsg {
 	return out
 }
 
-func (c *collector) count(f func(tea.Msg) bool) int {
+func (c *collector) count(f func(any) bool) int {
 	n := 0
 	for _, m := range c.all() {
 		if f(m) {

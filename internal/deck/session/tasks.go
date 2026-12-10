@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/store"
 )
 
@@ -141,7 +139,7 @@ type taskChange struct {
 	task store.Task
 	from store.TaskStatus
 	by   string
-	msg  tea.Msg
+	msg  any
 }
 
 // logTaskLocked records a change in the log and returns what to announce.

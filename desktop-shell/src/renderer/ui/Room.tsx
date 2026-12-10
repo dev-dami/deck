@@ -3,7 +3,8 @@ import { MAX_VIDEO_BYTES_LOCAL, MAX_VIDEO_BYTES_REMOTE, videoGate } from "@web/i
 import type { Session } from "@web/protocol";
 import { sessionMode, sessionTitle } from "@web/state";
 import { Ellipsis, FileDiff, Flag, Folder, Hourglass, ListChecks, MessageCircleQuestion, Settings as SettingsIcon, Square } from "./icons";
-import { type ComponentProps, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { selectArtifact } from "../artifactSelection";
 import type { EngineStop } from "../../shared/bridge";
 import { type DeckClient, serves } from "../client";
 import { FILES_LIMIT } from "../completion";
@@ -299,6 +300,14 @@ export function Room({
   // The home's threads: the ones you started, without side chats.
   const homeThreads = useMemo(() => state.sessions.filter((s) => !isSide(s) && (s.parent_id ?? "") === ""), [state.sessions]);
   const live = useRoomLive(c, sid);
+  const artifactSeen = useRef({ sid, opened: Date.now(), ids: new Set<string>() });
+  useEffect(() => {
+    if (artifactSeen.current.sid !== sid) artifactSeen.current = { sid, opened: Date.now(), ids: new Set(live.artifacts.map((a) => a.id)) };
+    if (sid === null || !serves(c, "Artifacts")) return;
+    const fresh = live.artifacts.find((a) => !artifactSeen.current.ids.has(a.id) && a.created_at >= artifactSeen.current.opened);
+    for (const a of live.artifacts) artifactSeen.current.ids.add(a.id);
+    if (fresh !== undefined) { selectArtifact(c, sid, fresh.id); onPanel("artifacts"); }
+  }, [c, sid, live.artifacts, onPanel]);
   const strip = serves(c, "Highlights") ? stripItem(live.items) : null;
   const queued = sid === null ? 0 : (state.queue[sid]?.length ?? 0);
   const imagesOn = state.server?.features.includes("images") ?? false;
@@ -496,6 +505,11 @@ export function Room({
                 theme={state.theme}
                 changes={files}
                 onOpenDiff={(path) => onPanel("changes", path)}
+                artifacts={live.artifacts}
+                onOpenArtifact={(id) => {
+                  selectArtifact(c, open.id, id);
+                  onPanel("artifacts");
+                }}
                 mode={room.mode}
                 actions={room.actions}
                 notes={r.notes}

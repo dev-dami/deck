@@ -29,6 +29,7 @@ import {
   type LinkEvent,
   MENU_EVENT_CHANNEL,
   NOTIFICATION_EVENT_CHANNEL,
+  ARTIFACT_EVENT_CHANNEL,
   PREVIEW_EVENT_CHANNEL,
   RPC_EVENT_CHANNEL,
   SOCKET_EVENT_CHANNEL,
@@ -41,7 +42,7 @@ import { AppIconFile, representations } from "./appIcon";
 import { applyLauncherIcon, type LauncherDeps, linuxLaunchers, windowsShortcuts } from "./launcherIcon";
 import { contextMenuTemplate, threadMenuTemplate } from "./contextMenu";
 import { findAgentClis, findDeck, loadService, RpcDecks } from "./decks";
-import { enginePath } from "./shellPath";
+import { createEnginePath } from "./shellPath";
 import { callHost, createHost, fromApp } from "./host";
 import { type Arrival, linkFromUrl, linksFromArgs, mustConfirm } from "./launch";
 import { LinkHost } from "./link";
@@ -50,6 +51,10 @@ import { menuTemplate } from "./menu";
 import { mimeOf } from "./mime";
 import { Notifier } from "./notify";
 import { execRun, PhoneLink, readRelayHint, type Run } from "./phone";
+import { ArtifactPane, ARTIFACT_PARTITION, lockArtifactSession } from "./artifact";
+import { artifactHost } from "./artifactHost";
+import { buildArtifactReact } from "./artifactRuntime";
+import { ARTIFACT_SCHEME } from "./artifactProtocol";
 import { lockSession, Preview, PREVIEW_PARTITION } from "./preview";
 import { Browser, BROWSER_PARTITION } from "./browser";
 import { createHash } from "node:crypto";
@@ -69,6 +74,8 @@ const APP_USER_MODEL_ID = "dev.deck.desktop";
 // of its own and a CSP header.
 protocol.registerSchemesAsPrivileged([
   { scheme: SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+  // No bypassCSP and no service workers: the page lives by the CSP main sets.
+  { scheme: ARTIFACT_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
 ]);
 
 async function serveRenderer(req: Request): Promise<Response> {
@@ -344,15 +351,21 @@ async function main(): Promise<void> {
   // package.json in a checkout.
   const bundledDir = app.isPackaged ? join(process.resourcesPath, "bin") : join(app.getAppPath(), "bin");
   const deckPath = findDeck(bundledDir);
-  // build copies proto/deck/v1/deck.proto to dist/app/proto.
+  // build compiles proto/deck/v1/deck.proto to dist/app/proto/deck.proto.json.
   const Service = loadService(join(__dirname, "..", "proto", "deck.proto"));
-  // Started now, ready by the first open: the login shell's PATH.
-  const path = enginePath();
-  const decks = new RpcDecks(deckPath, Service, (id, ev) => win?.webContents.send(RPC_EVENT_CHANNEL, id, ev), path, writeLog);
+  // When launched with a populated PATH (terminal/dev or Windows), use the
+  // immediate PATH when an agent CLI is discoverable and warm the login shell
+  // lazily; on bare GUI launches (e.g. macOS Dock /usr/bin:/bin:/usr/sbin:/sbin),
+  // start warming the login shell right away so the first engine gets the full
+  // user PATH (nvm/mise/asdf/shell rc).
+  const envPath = createEnginePath();
+  if (envPath.bare) envPath.warm();
+  const enginePathForStart = () => envPath.forEngine((p) => findAgentClis(p).some((c) => c.path !== null));
+  const decks = new RpcDecks(deckPath, Service, (id, ev) => win?.webContents.send(RPC_EVENT_CHANNEL, id, ev), enginePathForStart, writeLog);
   // The phone link runs the engine's `mobile connect`; the relay it starts
   // needs Node, which the same PATH finds.
   const phoneRun: Run | null =
-    deckPath === null ? null : async (args) => execRun(deckPath, { ...process.env, PATH: await path })(args);
+    deckPath === null ? null : async (args) => execRun(deckPath, { ...process.env, PATH: await envPath.full() })(args);
   const phone = new PhoneLink(phoneRun, readRelayHint(join(bundledDir, "relay-dir.txt")));
   const previewSession = session.fromPartition(PREVIEW_PARTITION);
   lockSession(previewSession);
@@ -371,6 +384,24 @@ async function main(): Promise<void> {
     send: (s) => win?.webContents.send(PREVIEW_EVENT_CHANNEL, s),
     session: () => previewSession,
   });
+  const artifactSession = session.fromPartition(ARTIFACT_PARTITION);
+  await lockArtifactSession(artifactSession, ARTIFACT_SCHEME);
+  const artifactPane = new ArtifactPane({
+    create: (webPreferences) => {
+      if (win === null) return null;
+      const view = new WebContentsView({ webPreferences });
+      win.contentView.addChildView(view);
+      return view;
+    },
+    remove: (view) => {
+      if (win !== null && !win.isDestroyed()) win.contentView.removeChildView(view);
+    },
+    zoom: () => win?.webContents.getZoomFactor() ?? 1,
+    send: (s) => win?.webContents.send(ARTIFACT_EVENT_CHANNEL, s),
+    session: () => artifactSession,
+  });
+  artifactSession.protocol.handle(ARTIFACT_SCHEME, (req) => artifactPane.hosts.handle(req.url));
+  const artifact = artifactHost(artifactPane, buildArtifactReact);
   const browser = new Browser({
     create: webPreferences => {
       if (win === null) return null;
@@ -393,6 +424,7 @@ async function main(): Promise<void> {
     links.closeAll();
     decks.cancelStreams();
     preview.close();
+    artifact.close();
     browser.close();
   };
   const windowState = new WindowStateFile(join(app.getPath("userData"), "window.json"));
@@ -435,8 +467,9 @@ async function main(): Promise<void> {
     notify: (n) => notifier.notify(n),
     badge: (count) => notifier.badge(count),
     focused: () => notifier.focused(),
-    agentClis: async () => findAgentClis(await path),
+    agentClis: async () => findAgentClis(await envPath.full()),
     preview,
+    artifact,
     browserView: async input => { browser.present(input); },
     setAppIcon: (images, standard) => {
       const img = iconImage(images);
@@ -502,6 +535,7 @@ async function main(): Promise<void> {
   }
 
   win = createWindow(reset, windowState, updater);
+  setImmediate(() => envPath.warm());
   if (smoke) runSmoke(win);
   for (const a of linksFromArgs(launchArgs(process.argv, process.cwd()), process.cwd(), isDir)) void arrive(a);
   updater.start();

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
@@ -14,14 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
-
-// resetProviderState clears the memoized provider catalogue between tests.
-func resetProviderState() {
-	providerOnce = sync.Once{}
-	providerList = nil
-	providerErr = nil
-	catwalkSyncer = &catwalkSync{}
-}
 
 func TestConfigStore_ConfigPath_GlobalAlwaysWorks(t *testing.T) {
 	t.Parallel()
@@ -335,8 +326,6 @@ func TestReloadFromDisk_UsesNewConfigValues(t *testing.T) {
 	// providers are visible.
 	t.Setenv("DECK_GLOBAL_CONFIG", dir)
 	t.Setenv("DECK_GLOBAL_DATA", dir)
-	resetProviderState()
-	t.Cleanup(resetProviderState)
 
 	// Create initial config with one model preference
 	initialConfig := `{

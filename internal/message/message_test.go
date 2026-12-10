@@ -2,6 +2,7 @@ package message
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -844,5 +845,163 @@ func TestShouldFlushNow_AgainstCompactBaseline(t *testing.T) {
 		got, err := svc.Get(t.Context(), msg.ID)
 		require.NoError(t, err)
 		require.NotZero(t, got.ReasoningContent().FinishedAt)
+	})
+}
+
+func TestListPage_MatchesFullList(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	conn, err := db.Connect(ctx, t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+
+	q, err := db.Prepare(ctx, conn)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = q.Close() })
+
+	sessions := session.NewService(q, conn)
+	s1, err := sessions.Create(ctx, "s1")
+	require.NoError(t, err)
+	s2, err := sessions.Create(ctx, "s2")
+	require.NoError(t, err)
+	svc := NewService(q)
+
+	// Insert 25 rows with timestamp ties (3 rows per second) in s1, plus rows in s2.
+	for i := range 25 {
+		ts := int64(1700000000 + i/3)
+		_, err := conn.ExecContext(ctx,
+			`INSERT INTO messages (id, session_id, role, parts, model, provider, is_summary_message, created_at, updated_at)
+			 VALUES (?, ?, 'assistant', '[{"type":"text","data":{"text":"msg"}}]', 'claude', 'claude', 0, ?, ?)`,
+			fmt.Sprintf("m-%02d", i), s1.ID, ts, ts)
+		require.NoError(t, err)
+	}
+	_, err = conn.ExecContext(ctx,
+		`INSERT INTO messages (id, session_id, role, parts, model, provider, is_summary_message, created_at, updated_at)
+		 VALUES ('other-1', ?, 'user', '[{"type":"text","data":{"text":"other"}}]', '', '', 0, 1700000005, 1700000005)`,
+		s2.ID)
+	require.NoError(t, err)
+
+	// Walk all pages backwards with limit=7 and collect ascending order.
+	var collected []string
+	hasBefore := false
+	var beforeTS int64
+	var beforeID string
+	for {
+		page, more, err := svc.ListPage(ctx, s1.ID, beforeTS, beforeID, hasBefore, 7)
+		require.NoError(t, err)
+		require.LessOrEqual(t, len(page), 7)
+		// Each page is in ascending (created_at, id) order.
+		for i := 1; i < len(page); i++ {
+			a, b := page[i-1], page[i]
+			require.True(t, a.CreatedAt < b.CreatedAt || (a.CreatedAt == b.CreatedAt && a.ID < b.ID))
+		}
+		ids := make([]string, len(page))
+		for i, m := range page {
+			ids[i] = m.ID
+		}
+		collected = append(ids, collected...)
+		if !more {
+			break
+		}
+		require.NotEmpty(t, page)
+		beforeTS = page[0].CreatedAt
+		beforeID = page[0].ID
+		hasBefore = true
+	}
+
+	expected := make([]string, 25)
+	for i := range 25 {
+		expected[i] = fmt.Sprintf("m-%02d", i)
+	}
+	require.Equal(t, expected, collected)
+
+	// Exact multiple of limit: 25 rows with limit=25 => more=false.
+	all, more, err := svc.ListPage(ctx, s1.ID, 0, "", false, 25)
+	require.NoError(t, err)
+	require.Len(t, all, 25)
+	require.False(t, more)
+
+	// Cursor pointing to the oldest row returns empty page and more=false.
+	empty, more, err := svc.ListPage(ctx, s1.ID, 1700000000, "m-00", true, 10)
+	require.NoError(t, err)
+	require.Empty(t, empty)
+	require.False(t, more)
+
+	// Cursor from another session or nonexistent row returns ErrInvalidCursor.
+	_, _, err = svc.ListPage(ctx, s1.ID, 1700000005, "other-1", true, 10)
+	require.ErrorIs(t, err, ErrInvalidCursor)
+	_, _, err = svc.ListPage(ctx, s1.ID, 1700000000, "does-not-exist", true, 10)
+	require.ErrorIs(t, err, ErrInvalidCursor)
+}
+
+func TestDeleteSessionMessages_BatchedAndNotifiesSubscribers(t *testing.T) {
+	t.Parallel()
+
+	t.Run("deletes target session, cancels pending timers, preserves other session", func(t *testing.T) {
+		t.Parallel()
+		ctx := t.Context()
+		conn, err := db.Connect(ctx, t.TempDir())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = conn.Close() })
+		q := db.New(conn)
+		sessions := session.NewService(q, conn)
+		s1, err := sessions.Create(ctx, "s1")
+		require.NoError(t, err)
+		s2, err := sessions.Create(ctx, "s2")
+		require.NoError(t, err)
+
+		svc := NewService(q, WithDebounce(80*time.Millisecond))
+		m1, err := svc.Create(ctx, s1.ID, CreateMessageParams{Role: Assistant})
+		require.NoError(t, err)
+		_, err = svc.Create(ctx, s1.ID, CreateMessageParams{Role: User, Parts: []ContentPart{TextContent{Text: "hi"}}})
+		require.NoError(t, err)
+		keep, err := svc.Create(ctx, s2.ID, CreateMessageParams{Role: User, Parts: []ContentPart{TextContent{Text: "keep"}}})
+		require.NoError(t, err)
+
+		// Buffer a debounced delta on m1 before deleting the session.
+		m1.AppendContent("pending-delta")
+		require.NoError(t, svc.Update(ctx, m1))
+
+		require.NoError(t, svc.DeleteSessionMessages(ctx, s1.ID))
+
+		// Wait past debounce window to ensure cancelled timer does not resurrect m1.
+		time.Sleep(120 * time.Millisecond)
+
+		remaining1, err := svc.List(ctx, s1.ID)
+		require.NoError(t, err)
+		require.Empty(t, remaining1)
+
+		remaining2, err := svc.List(ctx, s2.ID)
+		require.NoError(t, err)
+		require.Len(t, remaining2, 1)
+		require.Equal(t, keep.ID, remaining2[0].ID)
+	})
+
+	t.Run("publishes DeletedEvent for every deleted message when subscribed", func(t *testing.T) {
+		t.Parallel()
+		ctx := t.Context()
+		svc, sid := newTestService(t)
+
+		m1, err := svc.Create(ctx, sid, CreateMessageParams{Role: User, Parts: []ContentPart{TextContent{Text: "one"}}})
+		require.NoError(t, err)
+		m2, err := svc.Create(ctx, sid, CreateMessageParams{Role: User, Parts: []ContentPart{TextContent{Text: "two"}}})
+		require.NoError(t, err)
+
+		sub := svc.Subscribe(ctx)
+		require.NoError(t, svc.DeleteSessionMessages(ctx, sid))
+
+		got := map[string]bool{}
+		for range 2 {
+			select {
+			case ev := <-sub:
+				require.Equal(t, pubsub.DeletedEvent, ev.Type)
+				require.Equal(t, sid, ev.Payload.SessionID)
+				got[ev.Payload.ID] = true
+			case <-time.After(time.Second):
+				t.Fatal("timed out waiting for DeletedEvent")
+			}
+		}
+		require.Equal(t, map[string]bool{m1.ID: true, m2.ID: true}, got)
 	})
 }

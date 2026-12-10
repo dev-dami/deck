@@ -13,17 +13,16 @@ import (
 	"sync"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/catwalk/pkg/catwalk"
 
 	"github.com/dev-dami/deck/internal/app"
 	"github.com/dev-dami/deck/internal/config"
 	deckagent "github.com/dev-dami/deck/internal/deck/agent"
+	"github.com/dev-dami/deck/internal/deck/artifacts"
 	"github.com/dev-dami/deck/internal/deck/engine"
 	"github.com/dev-dami/deck/internal/deck/highlights"
 	decks "github.com/dev-dami/deck/internal/deck/session"
 	"github.com/dev-dami/deck/internal/message"
-	"github.com/dev-dami/deck/internal/notify"
 	"github.com/dev-dami/deck/internal/permission"
 	"github.com/dev-dami/deck/internal/pubsub"
 	"github.com/dev-dami/deck/internal/session"
@@ -40,6 +39,7 @@ type DeckWorkspace struct {
 	*AppWorkspace
 	eng        *engine.Engine
 	highlights *highlights.Store
+	artifacts  *artifacts.Store
 	cfgMu      sync.Mutex // guards eng.Config, which the settings and model pickers change
 
 	mu      sync.Mutex
@@ -57,7 +57,6 @@ type DeckWorkspace struct {
 	approvals map[string]context.CancelFunc
 	last      deckagent.Event // the most recent agent event, for AgentModel
 
-	prog *tea.Program    // where busy/idle edges are sent
 	busy map[string]bool // last busy state sent, by session
 	plan bool            // the UI is in plan mode
 
@@ -92,6 +91,7 @@ type DeckWorkspace struct {
 	entries     map[string]entryRef
 	entrySeq    int64      // the last entryRef.N; under mu
 	saveMu      sync.Mutex // one saveEntries at a time
+	themeCache  themeCache
 }
 
 // turn is what is known about one agent's current reply.
@@ -141,6 +141,7 @@ func NewDeckWorkspace(a *app.App, store *config.ConfigStore, eng *engine.Engine)
 	// The agents' deck.jobs op reads what this workspace's activity tracker sees.
 	eng.Manager.SetActivity(w.activityText)
 	eng.Manager.SetHighlights(w.runHighlights)
+	eng.Manager.SetArtifacts(w.runArtifacts)
 	go w.pump()
 	// Agents that waited for a plan limit when Deck stopped wait again, or
 	// resume if their reset has passed; scheduled messages are kept.
@@ -453,41 +454,17 @@ func (w *DeckWorkspace) InitCoderAgentNonInteractive(context.Context) error { re
 
 // -- Events --
 
-// Subscribe also tells the engine the program is there (nothing to do: the
-// pump writes to the stores, whose events the AppWorkspace forwards).
-func (w *DeckWorkspace) Subscribe(program *tea.Program) {
-	w.mu.Lock()
-	w.prog = program
-	w.mu.Unlock()
-	w.AppWorkspace.Subscribe(program)
-}
-
-// edge tells the UI when a session goes from idle to busy or back, so its
-// busy indicator and "done" notification follow the agents.
-func (w *DeckWorkspace) edge(sid string, failed bool) {
+// edge notifies remote subscribers when a session goes from idle to busy or back.
+func (w *DeckWorkspace) edge(sid string, _ bool) {
 	now := w.AgentIsSessionBusy(sid)
 	w.mu.Lock()
-	was, prog := w.busy[sid], w.prog
+	was := w.busy[sid]
 	w.busy[sid] = now
 	w.mu.Unlock()
 	if now == was {
 		return
 	}
 	w.publish(DeckChange{Kind: ChangeBusy, SessionID: sid, Busy: now})
-	if prog == nil {
-		return
-	}
-	n := notify.Notification{SessionID: sid, Type: notify.TypeAgentStarted}
-	if !now {
-		n.Type = notify.TypeAgentFinished
-		if failed {
-			n.Type = notify.TypeAgentError
-		}
-		if sess, err := w.app.Sessions.Get(context.Background(), sid); err == nil {
-			n.SessionTitle = sess.Title
-		}
-	}
-	go prog.Send(pubsub.Event[notify.Notification]{Type: pubsub.UpdatedEvent, Payload: n})
 }
 
 // pump turns the engine's events into messages in the store.
@@ -726,6 +703,7 @@ func (w *DeckWorkspace) onEvent(threadID string, ev deckagent.Event, turnIDs ...
 		t.msg, t.open, t.streamed, t.thinking = m, true, false, false
 		if len(turnIDs) > 0 {
 			w.bindHighlightTurn(sid, ev.AgentID, turnIDs[0], m.ID)
+			w.bindArtifactTurn(sid, ev.AgentID, turnIDs[0], m.ID)
 		}
 	}
 	// Text after a tool call starts a new message, as a new step does.

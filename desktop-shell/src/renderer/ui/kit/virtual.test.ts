@@ -1,5 +1,71 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { rowOffsets, visibleRange } from "./virtual";
+import { entryHeight, rowOffsets, VIRTUAL_AFTER, VirtualList, visibleRange } from "./virtual";
+
+describe("VIRTUAL_AFTER", () => {
+  test("virtualizes lists once they grow past 40 rows", () => {
+    expect(VIRTUAL_AFTER).toBe(40);
+  });
+
+  test("exposes data-total on the virtual wrapper when windowed", () => {
+    const items = Array.from({ length: VIRTUAL_AFTER + 5 }, (_, i) => `row-${i}`);
+    const scroller = { current: null };
+    const divHtml = renderToStaticMarkup(
+      createElement(VirtualList<string>, {
+        items,
+        keyOf: (s) => s,
+        render: (s) => createElement("div", null, s),
+        scroller,
+        estimate: 40,
+        gap: 4,
+      }),
+    );
+    expect(divHtml).toContain(`data-total="${items.length}"`);
+
+    const liHtml = renderToStaticMarkup(
+      createElement(VirtualList<string>, {
+        items,
+        keyOf: (s) => s,
+        render: (s) => createElement("li", null, s),
+        scroller,
+        estimate: 40,
+        gap: 4,
+        as: "li",
+      }),
+    );
+    expect(liHtml).toContain(`data-total="${items.length}"`);
+  });
+});
+
+describe("entryHeight", () => {
+  test("reads ResizeObserver borderBoxSize or contentRect without forcing getBoundingClientRect reflow", () => {
+    const boom = () => {
+      throw new Error("unexpected forced reflow");
+    };
+    expect(
+      entryHeight({
+        borderBoxSize: [{ blockSize: 142 }],
+        contentRect: { height: 120 },
+        target: { getBoundingClientRect: boom },
+      }),
+    ).toBe(142);
+    expect(
+      entryHeight({
+        borderBoxSize: [],
+        contentRect: { height: 96 },
+        target: { getBoundingClientRect: boom },
+      }),
+    ).toBe(96);
+    expect(
+      entryHeight({
+        borderBoxSize: [],
+        contentRect: { height: 0 },
+        target: { getBoundingClientRect: () => ({ height: 84 }) },
+      }),
+    ).toBe(84);
+  });
+});
 
 describe("rowOffsets", () => {
   test("each row starts after the rows and gaps above it", () => {

@@ -45,15 +45,3 @@ func (m *Manager) ModelSlug(kind, pick string) string {
 	defer m.modelMu.Unlock()
 	return m.slugs[slugKey(kind, pick)]
 }
-
-// runningSlug is the slug a member runs: what its CLI reported, else what its
-// pick ran as before, else "".
-func (m *Manager) runningSlug(a *agentState) string {
-	a.mu.Lock()
-	running, kind, pick := a.running, a.kind, a.model
-	a.mu.Unlock()
-	if running != "" {
-		return Slug(running)
-	}
-	return m.ModelSlug(kind, pick)
-}

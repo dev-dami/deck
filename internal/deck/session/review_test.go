@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/agent/fake"
 	"github.com/dev-dami/deck/internal/deck/config"
@@ -176,7 +174,7 @@ func TestReviewNeedsAnotherKind(t *testing.T) {
 	}
 	waitFor(t, "t1 done", func() bool { return taskOf(t, r, tid, "t1").Status == store.TaskDone })
 	has(t, taskOf(t, r, tid, "t1").Result, "fixed it", "not reviewed: no agent kind other than claude")
-	if n := r.c.count(func(m tea.Msg) bool { c, ok := m.(TaskChangedMsg); return ok && c.Task.Status == store.TaskReview }); n != 0 {
+	if n := r.c.count(func(m any) bool { c, ok := m.(TaskChangedMsg); return ok && c.Task.Status == store.TaskReview }); n != 0 {
 		t.Fatalf("the task went to review %d times", n)
 	}
 }
@@ -289,7 +287,7 @@ func TestChangesForAStoppedWorkerGoToANewOneOnItsWorktree(t *testing.T) {
 
 // notices counts the notices that contain sub.
 func notices(r *rig, sub string) int {
-	return r.c.count(func(m tea.Msg) bool { n, ok := m.(NoticeMsg); return ok && strings.Contains(n.Text, sub) })
+	return r.c.count(func(m any) bool { n, ok := m.(NoticeMsg); return ok && strings.Contains(n.Text, sub) })
 }
 
 const slotWait = "t2 waits for a free agent slot for its review"

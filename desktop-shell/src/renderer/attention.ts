@@ -169,6 +169,20 @@ export const sameStatus = (a: RoomStatus | undefined, b: RoomStatus | undefined)
 // The person's last word in a room: their newest message, or a queued one.
 const actedMemo = new WeakMap<Message[], number>();
 
+// Carry forward the memoized user timestamp in O(1) when a single non-user
+// message updated or appended at the tail of prev; returns true if carried.
+export function carryActedAt(prev: Message[] | undefined, next: Message[] | undefined, tail: Message | null): boolean {
+  if (prev === undefined || next === undefined || tail === null || tail.role === "user") return false;
+  const hit = actedMemo.get(prev);
+  if (hit === undefined) return false;
+  const n = next.length;
+  const sameTail = n === prev.length && n > 0 && next[n - 1] === tail && prev[n - 1]?.id === tail.id && prev[n - 1]?.role !== "user";
+  const appendedTail = n === prev.length + 1 && next[n - 1] === tail;
+  if (!sameTail && !appendedTail) return false;
+  actedMemo.set(next, hit);
+  return true;
+}
+
 export function actedAt(messages: Message[] | undefined, queue: QueuedItem[] | undefined): number {
   let at = 0;
   if (messages !== undefined) {

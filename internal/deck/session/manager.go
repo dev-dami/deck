@@ -144,8 +144,6 @@ import (
 	"sync"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-
 	"github.com/dev-dami/deck/internal/deck/agent"
 	"github.com/dev-dami/deck/internal/deck/attribution"
 	"github.com/dev-dami/deck/internal/deck/brand"
@@ -291,7 +289,7 @@ type Manager struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	done   chan struct{}
-	out    chan tea.Msg
+	out    chan any
 	w      *writer
 	wg     sync.WaitGroup
 
@@ -321,6 +319,7 @@ type Manager struct {
 	activity        func(threadID string) string
 	browserAction   func(context.Context, string, string, *deckv1.BrowserCommand) *deckv1.BrowserActionResponse
 	highlightAction HighlightExecutor
+	artifactAction  ArtifactExecutor
 	// team is the peer link for the peers.* ops; see SetTeam.
 	team hub.Team
 	// profiles reads the named agents for a thread's folder; see
@@ -352,7 +351,7 @@ func NewManager(adapters map[string]agent.Adapter, st *store.Store, cfg config.C
 		ctx:      ctx,
 		cancel:   cancel,
 		done:     make(chan struct{}),
-		out:      make(chan tea.Msg, 512),
+		out:      make(chan any, 512),
 		cfg:      cfg,
 		byID:     map[string]*agentState{},
 		counts:   map[string]int{},
@@ -427,12 +426,12 @@ func (m *Manager) Kinds() []string {
 // ApprovalGoneMsg, RelayMsg, PausedMsg, ContinuedMsg, MemberAddedMsg, NoticeMsg,
 // ModeChangedMsg, ModelChangedMsg, AutoApprovedMsg, AutoDeniedMsg, QueueChangedMsg,
 // EditedMsg.
-func (m *Manager) Updates() <-chan tea.Msg { return m.out }
+func (m *Manager) Updates() <-chan any { return m.out }
 
 // Listen returns a command that waits for the next update. Call it again from
 // Update after every message it delivers.
-func (m *Manager) Listen() tea.Cmd {
-	return func() tea.Msg {
+func (m *Manager) Listen() func() any {
+	return func() any {
 		select {
 		case msg := <-m.out:
 			return msg
@@ -554,7 +553,7 @@ func (m *Manager) thread(id string) *thread {
 
 // History returns a live thread's log as the messages the live stream carried,
 // for a view that needs to be rebuilt.
-func (m *Manager) History(threadID string) []tea.Msg {
+func (m *Manager) History(threadID string) []any {
 	t := m.thread(threadID)
 	if t == nil {
 		return nil
@@ -978,7 +977,7 @@ func (m *Manager) postFrom(t *thread, speaker, text string, targets []*agentStat
 		e.Images, e.ImageLabels = imagePaths(images), imageLabels(images)
 	}
 
-	var msgs []tea.Msg
+	var msgs []any
 	t.mu.Lock()
 	wasPaused := t.paused && local
 	if local {
@@ -1316,6 +1315,10 @@ func (m *Manager) Rename(id, name string) error {
 // read a part at a time and only its newest part stays in memory
 // (window.go); the history is rendered as it is read.
 func (m *Manager) Resume(threadID string) (ThreadInfo, History, error) {
+	return m.resumeThread(threadID, nil)
+}
+
+func (m *Manager) resumeThread(threadID string, seed *forkSeed) (ThreadInfo, History, error) {
 	if m.st == nil {
 		return ThreadInfo{}, History{}, errors.New("session: no store")
 	}
@@ -1456,7 +1459,9 @@ func (m *Manager) Resume(threadID string) (ThreadInfo, History, error) {
 		}
 	}
 
-	if err := m.loadLog(t, remap, cfg.UserName); err != nil {
+	if seed != nil {
+		seed.applyTo(t, remap, cfg.UserName)
+	} else if err := m.loadLog(t, remap, cfg.UserName); err != nil {
 		return fail(err)
 	}
 	n := t.size()
@@ -1527,30 +1532,129 @@ func (m *Manager) Resume(threadID string) (ThreadInfo, History, error) {
 // Resume needs (logFix) and indexing it, and keeps the newest part of it in
 // memory. The part that is sure to leave memory again is read without its
 // events' payload, which the index does not need. t is not shared yet.
+// pickWindowMark selects the starting mark for the in-memory log window so the
+// kept tail has cost <= window/2 (or fits within window when small) while
+// keeping at least logKeep entries.
+func pickWindowMark(marks []mark, n int, end int64, window int64) mark {
+	if window <= 0 || len(marks) == 0 || n == 0 {
+		return mark{}
+	}
+	cost := func(idx int, off int64) int64 { return end - off + entryCost*int64(n-idx) }
+	if cost(0, 0) <= window {
+		return mark{}
+	}
+	limit := max(n-logKeep, 0)
+	hi := sort.Search(len(marks), func(j int) bool { return marks[j].idx > limit })
+	if hi == 0 {
+		return mark{}
+	}
+	k := sort.Search(hi, func(j int) bool { mk := marks[j]; return cost(mk.idx, mk.off) <= window/2 })
+	k = min(k, hi-1)
+	return marks[k]
+}
+
 func (m *Manager) loadLog(t *thread, remap map[string]string, user string) error {
 	fix := &logFix{user: user, remap: remap, upto: math.MaxInt} // every entry, until the end is known
-	t.disk = logDisk{marks: []mark{{}}, fix: fix}
-	// The entries that stay take at most the window, from the end.
-	var full int64
-	if size, err := m.st.LogSize(t.id); err == nil && m.window > 0 {
-		full = max(size-m.window, 0)
+
+	var startOff int64
+	var startN int
+	var cachedHit bool
+	if payload, covered, fileSize, ok := m.st.ReadLogCache(t.id); ok {
+		if snap, decOK := decodeLogCache(payload, remap); decOK && (!snap.hasLegacy || snap.user == user) {
+			if covered == fileSize {
+				// Exact cache hit: only decode the kept tail window from disk.
+				mk := pickWindowMark(snap.marks, snap.n, fileSize, m.window)
+				tail := make([]store.Entry, 0, max(snap.n-mk.idx, 0))
+				idx := mk.idx
+				end, _, err := m.st.ScanEntries(t.id, mk.off, mk.idx, 0, func(e store.Entry, _ int64) bool {
+					fix.apply(idx, &e)
+					tail = append(tail, e)
+					idx++
+					return true
+				})
+				if err == nil && idx == snap.n {
+					fix.upto = snap.n
+					t.base = mk.idx
+					t.log = slices.Clip(tail)
+					t.disk = logDisk{
+						n:         snap.n,
+						end:       fileSize,
+						baseOff:   mk.off,
+						marks:     snap.marks,
+						synced:    end >= 0,
+						hasLegacy: snap.hasLegacy,
+						fix:       fix,
+					}
+					t.index = snap.index
+					t.skip = snap.skip
+					t.lastSpeaker = snap.lastSpeaker
+					t.trimLocked(true)
+					return nil
+				}
+			} else if covered < fileSize {
+				// Prefix hit: restore indexed prefix and scan only newly appended tail.
+				cachedHit = true
+				startOff = covered
+				startN = snap.n
+				t.index = snap.index
+				t.skip = snap.skip
+				t.lastSpeaker = snap.lastSpeaker
+				t.disk = logDisk{
+					n:         snap.n,
+					end:       covered,
+					marks:     snap.marks,
+					hasLegacy: snap.hasLegacy,
+					fix:       fix,
+				}
+			}
+		}
 	}
-	n, whole := 0, -1 // whole: the first entry read with its payload
-	end, _, err := m.st.ScanEntries(t.id, 0, 0, full, func(e store.Entry, next int64) bool {
-		if whole < 0 && t.disk.end >= full {
-			whole = n
+
+	if !cachedHit {
+		t.disk = logDisk{marks: []mark{{}}, fix: fix}
+	}
+
+	n, whole := startN, -1 // whole: the first entry read with its payload
+	var logSize int64
+	end, _, _, err := m.st.ScanIndexFrom(t.id, startOff, startN, func(size int64) int64 {
+		logSize = size
+		if !cachedHit {
+			if est := int(size / 1000); est > 64 {
+				t.index.at = make(map[string]int, est)
+			}
+		}
+		if m.window > 0 && size > m.window {
+			return max(size-(m.window*3)/8, 0)
+		}
+		return 0
+	}, func(e store.Entry, start, next int64, isWhole bool) bool {
+		if e.Type == store.EntryEvent && e.Kind == agent.KindUserText {
+			t.disk.hasLegacy = true
 		}
 		fix.apply(n, &e)
 		if e.Type == store.EntryEvent && e.Kind == agent.KindAssistantText && !e.Delta && e.AgentID != "" {
 			t.lastSpeaker = e.AgentID
 		}
-		t.log = append(t.log, e)
+		if isWhole {
+			if whole < 0 {
+				whole = n
+				t.base = n
+				t.disk.baseOff = start
+				if k := len(t.disk.marks); k == 0 || t.disk.marks[k-1].idx < n {
+					t.disk.marks = append(t.disk.marks, mark{n, start})
+				}
+				if logSize > start {
+					est := max(int((logSize-start)/1000), logKeep)
+					t.log = make([]store.Entry, 0, est)
+				}
+			}
+			t.log = append(t.log, e)
+		}
 		t.index.add(n, e)
 		t.restoreSkip(e)
 		n++
 		t.disk.n, t.disk.end = n, next
 		t.disk.markLocked(n, next)
-		t.trimLocked(true)
 		return true
 	})
 	if err != nil {
@@ -1562,18 +1666,47 @@ func (m *Manager) loadLog(t *thread, remap map[string]string, user string) error
 	t.disk.synced = end >= 0
 	if whole < 0 {
 		whole = n
+		t.base = n
+		t.disk.baseOff = t.disk.end
 	}
-	if t.base < whole {
-		// Kept entries read without their payload (logKeep): read them whole.
-		v := t.view()
-		v.base, v.mem = whole, nil
-		k := t.base
-		if err := v.each(t.base, whole, func(i int, e store.Entry) bool {
-			t.log[i-t.base], k = e, i+1
-			return true
-		}); err != nil || k != whole {
-			return cmp.Or(err, fmt.Errorf("session: log entry %d is not in the store", k))
+	if n > 0 && t.base > 0 {
+		// Ensure the in-memory window starts at the target window mark (and
+		// holds at least logKeep entries), reading any missing prefix whole
+		// in a single sequential scan.
+		want := pickWindowMark(t.disk.marks, n, t.disk.end, m.window)
+		if want.idx < t.base && (cachedHit || len(t.log) < logKeep) {
+			prefix := make([]store.Entry, 0, t.base-want.idx+len(t.log))
+			idx := want.idx
+			_, _, err := m.st.ScanEntries(t.id, want.off, want.idx, 0, func(e store.Entry, _ int64) bool {
+				fix.apply(idx, &e)
+				prefix = append(prefix, e)
+				idx++
+				return idx < t.base
+			})
+			if err != nil || idx != t.base {
+				return cmp.Or(err, fmt.Errorf("session: log entry %d is not in the store", idx))
+			}
+			t.log = append(prefix, t.log...)
+			t.base, t.disk.baseOff = want.idx, want.off
 		}
+	}
+	t.trimLocked(true)
+	t.log = slices.Clip(t.log)
+	if t.disk.synced && len(remap) == 0 && t.disk.end-startOff >= logCacheMinBytes {
+		cacheUser := ""
+		if t.disk.hasLegacy {
+			cacheUser = user
+		}
+		payload := encodeLogCache(logCacheSnap{
+			n:           t.disk.n,
+			hasLegacy:   t.disk.hasLegacy,
+			user:        cacheUser,
+			lastSpeaker: t.lastSpeaker,
+			marks:       t.disk.marks,
+			index:       t.index,
+			skip:        t.skip,
+		})
+		_ = m.st.WriteLogCache(t.id, t.disk.end, payload)
 	}
 	return nil
 }
@@ -1675,7 +1808,7 @@ func wait(wg *sync.WaitGroup, d time.Duration) {
 }
 
 // emit hands a message to the UI, giving up once the manager is closed.
-func (m *Manager) emit(msg tea.Msg) {
+func (m *Manager) emit(msg any) {
 	if msg == nil {
 		return
 	}

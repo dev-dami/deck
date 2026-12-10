@@ -118,20 +118,108 @@ export function upsertSession(list: Session[], s: Session): Session[] {
   return sortSessions(next);
 }
 
+const sortedLists = new WeakSet<Message[]>();
+
+function markSorted(list: Message[]): Message[] {
+  sortedLists.add(list);
+  return list;
+}
+
 function byCreated(a: Message, b: Message): number {
+  if (a.created_at === b.created_at) return a.id.localeCompare(b.id);
   return toMillis(a.created_at) - toMillis(b.created_at) || a.id.localeCompare(b.id);
+}
+
+function insertSorted(list: Message[], m: Message): Message[] {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const cur = list[mid];
+    if (cur !== undefined && byCreated(cur, m) <= 0) lo = mid + 1;
+    else hi = mid;
+  }
+  const next = list.slice(0, lo);
+  next.push(m);
+  for (let i = lo; i < list.length; i++) {
+    const cur = list[i];
+    if (cur !== undefined) next.push(cur);
+  }
+  return markSorted(next);
+}
+
+function upsertSorted(existing: Message[], m: Message): Message[] {
+  const len = existing.length;
+  if (len === 0) return markSorted([m]);
+  const last = existing[len - 1];
+  // Streaming hot path: update the tail message in place.
+  if (last !== undefined && last.id === m.id) {
+    if (m.updated_at !== last.updated_at && toMillis(m.updated_at) < toMillis(last.updated_at)) {
+      return existing;
+    }
+    const prev = len > 1 ? existing[len - 2] : undefined;
+    if (m.created_at === last.created_at || prev === undefined || byCreated(prev, m) <= 0) {
+      const next = existing.slice();
+      next[len - 1] = m;
+      return markSorted(next);
+    }
+  }
+  let idx = -1;
+  for (let i = len - 1; i >= 0; i--) {
+    if (existing[i]?.id === m.id) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx >= 0) {
+    const cur = existing[idx];
+    if (
+      cur !== undefined &&
+      m.updated_at !== cur.updated_at &&
+      toMillis(m.updated_at) < toMillis(cur.updated_at)
+    ) {
+      return existing;
+    }
+    const prev = idx > 0 ? existing[idx - 1] : undefined;
+    const after = idx + 1 < len ? existing[idx + 1] : undefined;
+    if (
+      cur !== undefined &&
+      (m.created_at === cur.created_at ||
+        ((prev === undefined || byCreated(prev, m) <= 0) &&
+          (after === undefined || byCreated(m, after) <= 0)))
+    ) {
+      const next = existing.slice();
+      next[idx] = m;
+      return markSorted(next);
+    }
+    const without = existing.slice(0, idx).concat(existing.slice(idx + 1));
+    return insertSorted(without, m);
+  }
+  if (last !== undefined && byCreated(last, m) <= 0) {
+    const next = existing.slice();
+    next.push(m);
+    return markSorted(next);
+  }
+  return insertSorted(existing, m);
 }
 
 // Merge by id and keep the newer revision, so a snapshot that raced with live
 // events never rolls a streaming message back.
 export function mergeMessages(existing: Message[], incoming: Message[]): Message[] {
+  if (incoming.length === 1 && (existing.length === 0 || sortedLists.has(existing))) {
+    const only = incoming[0];
+    if (only !== undefined) return upsertSorted(existing, only);
+  }
+  if (incoming.length === 0 && sortedLists.has(existing)) return existing;
   const byId = new Map<string, Message>();
   for (const m of existing) byId.set(m.id, m);
   for (const m of incoming) {
     const cur = byId.get(m.id);
     if (cur === undefined || toMillis(m.updated_at) >= toMillis(cur.updated_at)) byId.set(m.id, m);
   }
-  return [...byId.values()].sort(byCreated);
+  const keyed = [...byId.values()].map((m) => ({ m, ms: toMillis(m.created_at) }));
+  keyed.sort((a, b) => a.ms - b.ms || a.m.id.localeCompare(b.m.id));
+  return markSorted(keyed.map((k) => k.m));
 }
 
 function patchSession(list: Session[], id: string, patch: Partial<Session>): Session[] {
@@ -193,15 +281,27 @@ function applyEvent(state: AppState, ev: ServerEvent): AppState {
     case "message.created":
     case "message.updated": {
       const sid = ev.p.session_id;
-      const merged = mergeMessages(state.messages[sid] ?? [], [ev.p]);
+      const prev = state.messages[sid];
+      const merged =
+        prev === undefined
+          ? markSorted([ev.p])
+          : sortedLists.has(prev)
+            ? upsertSorted(prev, ev.p)
+            : mergeMessages(prev, [ev.p]);
+      if (merged === prev) return state;
       return { ...state, messages: { ...state.messages, [sid]: merged } };
     }
     case "message.deleted": {
       const list = state.messages[ev.p.session_id];
       if (list === undefined) return state;
+      const next = list.filter((m) => m.id !== ev.p.id);
+      if (next.length === list.length) return state;
       return {
         ...state,
-        messages: { ...state.messages, [ev.p.session_id]: list.filter((m) => m.id !== ev.p.id) },
+        messages: {
+          ...state.messages,
+          [ev.p.session_id]: sortedLists.has(list) ? markSorted(next) : next,
+        },
       };
     }
     case "approval.requested": {
@@ -325,8 +425,4 @@ export function sessionTitle(s: Session | undefined): string {
 
 export function sessionMode(s: Session | undefined): Mode | null {
   return s !== undefined && isMode(s.mode) ? s.mode : null;
-}
-
-export function isBusy(state: AppState, sessionId: string): boolean {
-  return state.sessions.find((s) => s.id === sessionId)?.busy ?? false;
 }
