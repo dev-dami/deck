@@ -303,4 +303,55 @@ describe("the per-project app state", () => {
     off();
     dropProject("stream1");
   });
+
+  test("nested synchronous dispatches restore outer lastMsg cleanly", () => {
+    const store = deck();
+    const rooms = new RoomMetaStore();
+    // Subscribe BEFORE attachProject so the nested dispatch runs before appState's feed listener sees outer lastMsg.
+    let nested = false;
+    const offStore = store.subscribe(() => {
+      if (!nested && store.state.messages["a"]?.some((m) => m.id === "u-outer")) {
+        nested = true;
+        store.dispatch({ type: "event", event: { e: "message.created", p: msg("m-inner", "b", "side") } });
+      }
+    });
+    attachProject("nest1", "folder:/nest1", store, { changes: async () => [], rooms, capabilities: () => ["ArchiveSession"] });
+    dispatchUi("nest1", { type: "open", id: "a" });
+    store.dispatch({ type: "event", event: { e: "message.created", p: msg("m1", "a", "hi") } });
+    rooms.apply({ k: "session", id: "a", attention: "error", branch: "", archived: false, parent: "", lead: null });
+    expect(projectState("nest1").rooms["a"]?.state).toBe("needs-you");
+
+    store.dispatch({
+      type: "event",
+      event: {
+        e: "message.created",
+        p: {
+          id: "u-outer",
+          session_id: "a",
+          role: "user",
+          created_at: "2026-10-19T09:05:00Z",
+          updated_at: "2026-10-19T09:05:00Z",
+          finished: true,
+          parts: [{ type: "text", text: "go" }],
+        },
+      },
+    });
+    expect(nested).toBe(true);
+    expect(projectState("nest1").rooms["a"]?.state).toBe("idle");
+    expect(projectState("nest1").rooms["b"]?.state).toBe("done");
+    offStore();
+    dropProject("nest1");
+  });
+
+  test("onMessages updates room status even before sessionsLoaded is true", () => {
+    const store = new Store();
+    attachProject("preload1", "folder:/preload1", store);
+    // Session arrives via event before sessions.loaded has been dispatched.
+    store.dispatch({ type: "event", event: { e: "session.created", p: s("early") } });
+    expect(store.state.sessionsLoaded).toBe(false);
+    store.dispatch({ type: "event", event: { e: "message.created", p: msg("m1", "early", "hello") } });
+    expect(projectState("preload1").ui.unread).toEqual({ early: true });
+    expect(projectState("preload1").rooms["early"]?.state).toBe("done");
+    dropProject("preload1");
+  });
 });

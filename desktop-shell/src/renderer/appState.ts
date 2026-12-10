@@ -154,7 +154,7 @@ function withRooms(key: string, p: ProjectState): ProjectState {
 // actually changed and whose actedAt or unread mark could be affected.
 function onMessages(key: string, prev: AppState["messages"] | null, next: AppState["messages"]): void {
   const a = attached.get(key);
-  if (a === undefined || prev === null) {
+  if (a === undefined || prev === null || !a.store.state.sessionsLoaded) {
     dispatchUi(key, { type: "messages", messages: next });
     return;
   }
@@ -295,6 +295,7 @@ export function setDraft(key: string, thread: string, text: string): void {
 export function attachProject(key: string, source: string, store: Store, client: ProjectClient | null = null): void {
   if (attached.has(key)) return;
   let sessions: Session[] | null = null;
+  let indexedSessions: Session[] | null = null;
   let messages: AppState["messages"] | null = null;
   let approvals: AppState["approvals"] | null = null;
   let queue: AppState["queue"] | null = null;
@@ -309,12 +310,15 @@ export function attachProject(key: string, source: string, store: Store, client:
     });
   const feed = () => {
     const s = store.state;
+    if (s.sessions !== indexedSessions) {
+      indexedSessions = s.sessions;
+      sessionsById.clear();
+      for (const x of s.sessions) sessionsById.set(x.id, x);
+    }
     if (s.sessionsLoaded && s.sessions !== sessions) {
       sessions = s.sessions;
-      sessionsById.clear();
       const now = new Set<string>();
       for (const x of sessions) {
-        sessionsById.set(x.id, x);
         if (x.busy) now.add(x.id);
       }
       for (const id of busy) if (!now.has(id)) count(id);
@@ -345,11 +349,12 @@ export function attachProject(key: string, source: string, store: Store, client:
     if (a.type === "event" && a.event.e === "notice" && !addNotice(key, a.event.p, Date.now(), viaOf(a.event.p))) return;
     const entry = attached.get(key);
     const msg = a.type === "event" && (a.event.e === "message.created" || a.event.e === "message.updated") ? a.event.p : null;
-    if (entry !== undefined && msg !== null) entry.lastMsg = msg;
+    const prev = entry?.lastMsg ?? null;
+    if (entry !== undefined) entry.lastMsg = msg;
     try {
       raw(a);
     } finally {
-      if (entry !== undefined && msg !== null) entry.lastMsg = null;
+      if (entry !== undefined) entry.lastMsg = prev;
     }
   };
   const api = client?.project;

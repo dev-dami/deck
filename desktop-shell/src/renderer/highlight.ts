@@ -287,6 +287,68 @@ export function tokenLines(text: string, lang: string | null): Seg[][] | null {
 
 const INCR_LANGS = new Set(["typescript", "javascript", "go", "python", "rust", "json", "c", "cpp", "java", "css"]);
 
+function isJsLike(lang: string): boolean {
+  return lang === "typescript" || lang === "javascript";
+}
+
+function isClosedPyTripleInterp(text: string, offset: number, len: number): boolean {
+  if (len < 7) return false;
+  const q = text.charCodeAt(offset + len - 1);
+  if (q !== 34 /* " */ && q !== 39 /* ' */) return false;
+  if (text.charCodeAt(offset + len - 2) !== q || text.charCodeAt(offset + len - 3) !== q) return false;
+  let p = offset;
+  while (p < offset + 2 && p < offset + len - 3 && text.charCodeAt(p) !== q) p++;
+  return (
+    p > offset &&
+    offset + len - p >= 6 &&
+    text.charCodeAt(p) === q &&
+    text.charCodeAt(p + 1) === q &&
+    text.charCodeAt(p + 2) === q
+  );
+}
+
+function hasTripleQuoteAround(text: string, offset: number, len: number, quote: '"' | "'"): boolean {
+  const from = offset > 2 ? offset - 2 : 0;
+  const to = offset + len + 2 < text.length ? offset + len + 2 : text.length;
+  const needle = quote === '"' ? '"""' : "'''";
+  const idx = text.indexOf(needle, from);
+  return idx >= 0 && idx + 3 <= to;
+}
+
+function isRustRawStringOpener(text: string, offset: number): boolean {
+  if (offset < 2 || text.charCodeAt(offset) !== 34 /* " */ || text.charCodeAt(offset - 1) !== 35 /* # */) return false;
+  let j = offset - 1;
+  while (j > 0 && text.charCodeAt(j) === 35 /* # */) j--;
+  return text.charCodeAt(j) === 114 /* r */;
+}
+
+function isSafeJsSplit(text: string, safeOffset: number): boolean {
+  const c0 = text.charCodeAt(safeOffset);
+  // Avoid matching /^#!.*/ hashbang at offset 0 of a tail slice.
+  if (c0 === 35 /* # */ && text.charCodeAt(safeOffset + 1) === 33 /* ! */) return false;
+  // Prism's JS/TS `catch` rule matches `((?:^|\})\s*)catch\b`; if the tail starts
+  // with `\s*catch\b`, only split when the previous non-whitespace char was `}`.
+  let i = safeOffset;
+  while (i < text.length) {
+    const ch = text.charCodeAt(i);
+    if (ch === 32 || ch === 9 || ch === 10 || ch === 13) i++;
+    else break;
+  }
+  if (text.startsWith("catch", i)) {
+    const after = i + 5 < text.length ? text[i + 5]! : "";
+    if (after === "" || !/[\w$]/.test(after)) {
+      let j = safeOffset - 1;
+      while (j >= 0) {
+        const ch = text.charCodeAt(j);
+        if (ch === 32 || ch === 9 || ch === 10 || ch === 13) j--;
+        else break;
+      }
+      if (j < 0 || text.charCodeAt(j) !== 125 /* } */) return false;
+    }
+  }
+  return true;
+}
+
 function tokenText(stream: TokenStream): string {
   if (typeof stream === "string") return stream;
   if (Array.isArray(stream)) {
@@ -298,22 +360,31 @@ function tokenText(stream: TokenStream): string {
 }
 
 // Tokenize text and locate the latest newline boundary where Prism's lexer state
-// is provably clean (no unclosed multiline delimiter, paren, generic angle, or
-// cross-line lookahead), so subsequent streaming deltas only re-tokenize the tail.
+// is provably clean (no unclosed multiline delimiter, paren, bracket, generic
+// angle, or cross-line lookahead), so subsequent streaming deltas only
+// re-tokenize the tail.
 function tokenizeTracked(text: string, grammar: Prism.Grammar, lang: string): { lines: Seg[][]; safeLine: number; safeOffset: number } {
   const stream = Prism.tokenize(text, grammar);
   const lines: Seg[][] = [[]];
   let offset = 0;
   let dirty = false;
   let parenDepth = 0;
+  let bracketDepth = 0;
   let angleDepth = 0;
-  let lineEnd: "" | "safe" | "unsafe" = "";
+  let lineEnd: "safe" | "unsafe" = "safe";
   let endsBackslash = false;
   let prevChar = "";
   let safeLine = 0;
   let safeOffset = 0;
-  const trackAngles = lang === "typescript";
+  const jsLike = isJsLike(lang);
+  const trackAngles = lang === "typescript" || lang === "cpp" || lang === "java";
+  const trackBrackets = lang === "rust";
   const isPython = lang === "python";
+  const isRust = lang === "rust";
+  const isCpp = lang === "cpp";
+  const isCLike = lang === "c" || lang === "cpp";
+  const isJava = lang === "java";
+  const isCss = lang === "css";
   const isGo = lang === "go";
   const isJson = lang === "json";
 
@@ -326,11 +397,10 @@ function tokenizeTracked(text: string, grammar: Prism.Grammar, lang: string): { 
         const ch = item[i]!;
         if (ch === "\n") {
           curLine++;
-          if (!dirty && !endsBackslash && parenDepth === 0 && angleDepth === 0 && (isJson || lineEnd !== "unsafe")) {
+          if (!dirty && !endsBackslash && parenDepth === 0 && bracketDepth === 0 && angleDepth === 0 && lineEnd !== "unsafe") {
             safeLine = curLine;
             safeOffset = offset + i + 1;
           }
-          lineEnd = "";
           endsBackslash = false;
           prevChar = "\n";
           continue;
@@ -344,9 +414,11 @@ function tokenizeTracked(text: string, grammar: Prism.Grammar, lang: string): { 
         else if (prevChar === "/" && ch === "*") dirty = true;
         else if (ch === "(") parenDepth++;
         else if (ch === ")" && parenDepth > 0) parenDepth--;
+        else if (trackBrackets && ch === "[") bracketDepth++;
+        else if (trackBrackets && ch === "]" && bracketDepth > 0) bracketDepth--;
         else if (trackAngles && ch === "<") angleDepth++;
         else if (trackAngles && ch === ">" && angleDepth > 0) angleDepth--;
-        lineEnd = isJson ? "safe" : "unsafe";
+        lineEnd = "unsafe";
         prevChar = ch;
       }
       offset += item.length;
@@ -359,21 +431,33 @@ function tokenizeTracked(text: string, grammar: Prism.Grammar, lang: string): { 
     if (type === "comment") {
       const raw = typeof item.content === "string" ? item.content : tokenText(item.content);
       if (raw.startsWith("/*") && !raw.endsWith("*/")) dirty = true;
-      else lineEnd = "safe";
+      else if (jsLike) lineEnd = "unsafe";
+      // Preserve prior lineEnd in other languages so comments do not turn an unsafe line into a safe split point.
+      if (isCLike && raw.endsWith("\\")) endsBackslash = true;
       prevChar = raw[raw.length - 1] ?? "";
     } else if (type === "punctuation" || type === "operator") {
       const raw = typeof item.content === "string" ? item.content : tokenText(item.content);
+      if (isRust && type === "operator" && raw === "|") dirty = true;
       for (let i = 0; i < raw.length; i++) {
         const ch = raw[i]!;
         if (prevChar === "/" && ch === "*") dirty = true;
         else if (ch === "(") parenDepth++;
         else if (ch === ")" && parenDepth > 0) parenDepth--;
+        else if (trackBrackets && ch === "[") bracketDepth++;
+        else if (trackBrackets && ch === "]" && bracketDepth > 0) bracketDepth--;
         else if (trackAngles && ch === "<") angleDepth++;
         else if (trackAngles && ch === ">" && angleDepth > 0) angleDepth--;
         prevChar = ch;
       }
       if (isJson) lineEnd = "safe";
-      else if (type === "punctuation" && (raw === ";" || raw === "}" || raw === "{" || (isGo && (raw === ")" || raw === "]")) || (isPython && (raw === ":" || raw === ")" || raw === "]" || raw === "}")))) {
+      else if (
+        type === "punctuation" &&
+        ((raw === ";" && !isCss) ||
+          raw === "}" ||
+          raw === "{" ||
+          (isGo && (raw === ")" || raw === "]")) ||
+          (isPython && (raw === ":" || raw === ")" || raw === "]" || raw === "}")))
+      ) {
         lineEnd = "safe";
       } else {
         lineEnd = "unsafe";
@@ -384,12 +468,29 @@ function tokenizeTracked(text: string, grammar: Prism.Grammar, lang: string): { 
       type === "number" ||
       type === "boolean" ||
       type === "constant" ||
+      type === "null" ||
+      type === "property" ||
       type === "template-string" ||
       type === "triple-quoted-string" ||
       type === "string-interpolation" ||
+      type === "raw-string" ||
       type === "regex"
     ) {
-      lineEnd = isJson || isGo || isPython ? "safe" : "unsafe";
+      if (isPython) {
+        if (type === "string" || (type === "string-interpolation" && !isClosedPyTripleInterp(text, offset, len))) {
+          if (hasTripleQuoteAround(text, offset, len, '"') || hasTripleQuoteAround(text, offset, len, "'")) {
+            dirty = true;
+          }
+        }
+      } else if (isRust && type === "string") {
+        if (isRustRawStringOpener(text, offset)) dirty = true;
+      } else if (isCpp && type === "string") {
+        if (offset > 0 && text.charCodeAt(offset - 1) === 82 /* R */) dirty = true;
+      } else if (isJava && type === "string") {
+        if (hasTripleQuoteAround(text, offset, len, '"')) dirty = true;
+      }
+      if (isJson) lineEnd = type === "string" ? "unsafe" : "safe";
+      else lineEnd = isGo || isPython ? "safe" : "unsafe";
       prevChar = "";
     } else {
       lineEnd = "unsafe";
@@ -517,7 +618,7 @@ export function highlightCode(text: string, lang: string | null): Seg[][] | null
       });
       return null;
     }
-    if (INCR_LANGS.has(lang) && prefixMatch.safeOffset > 0) {
+    if (INCR_LANGS.has(lang) && prefixMatch.safeOffset > 0 && (!isJsLike(lang) || isSafeJsSplit(text, prefixMatch.safeOffset))) {
       const tail = tokenizeTracked(text.slice(prefixMatch.safeOffset), grammar, lang);
       const lines = joinLines(prefixMatch.lines, prefixMatch.safeLine, tail.lines);
       replaceHighlight(prefixIdx, {

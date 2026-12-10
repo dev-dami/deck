@@ -192,6 +192,274 @@ describe("tokenLines", () => {
     expect(highlightCode(ok, "typescript")).not.toBeNull();
     expect(highlightCode(`${ok}${"x".repeat(1001)}`, "typescript")).toBeNull();
   });
+
+  test("streaming incremental highlightCode stays exact on unclosed raw/triple strings, comments before slash, and blank lines", () => {
+    const cases: Array<{ name: string; lang: string; code: string }> = [
+      {
+        name: "python single-triple docstring with apostrophe",
+        lang: "python",
+        code: "def f():\n    '''Don't fail\n    x = 1\n    '''\n    return 2\n",
+      },
+      {
+        name: "python double-triple string with embedded quote",
+        lang: "python",
+        code: 'x = """say "\nfoo()\n"""\ny = 1\n',
+      },
+      {
+        name: "python f-string triple quote with embedded quote",
+        lang: "python",
+        code: 'x = f"""say "\n{foo()}\n"""\ny = 1\n',
+      },
+      {
+        name: "python raw triple string with apostrophes",
+        lang: "python",
+        code: "x = r'''it's a 'test'\ny = 2\n'''\nz = 3\n",
+      },
+      {
+        name: "rust raw string with embedded quote",
+        lang: "rust",
+        code: 'let s = r#"say "\nlet x = 1;\n"#;\nlet y = 2;\n',
+      },
+      {
+        name: "rust raw string with quote and semicolon on opening line",
+        lang: "rust",
+        code: 'let s = r#"a";\nlet x = 1;\n"#;\nlet y = 2;\n',
+      },
+      {
+        name: "rust byte raw string with multiple hashes",
+        lang: "rust",
+        code: 'let s = br##"a"#\nlet x = 1;\n"##;\nlet y = 2;\n',
+      },
+      {
+        name: "rust multiline attribute and closure pipe",
+        lang: "rust",
+        code: "#[cfg(\n  a = 1;\n)]\nlet x = a | b;\nlet y = c | { 1 };\n",
+      },
+      {
+        name: "cpp raw string with embedded quote",
+        lang: "cpp",
+        code: 'auto s = R"(hello "\nint a = 1;\n)";\nint b = 2;\n',
+      },
+      {
+        name: "cpp delimited raw string with quote and semicolon on opening line",
+        lang: "cpp",
+        code: 'auto s = R"delim(hello ");\nint a = 1;\n)delim";\nint b = 2;\n',
+      },
+      {
+        name: "js line comment before division",
+        lang: "javascript",
+        code: "const x = a // comment\n/b/g\nconst y = 1;\n",
+      },
+      {
+        name: "ts line comment before division",
+        lang: "typescript",
+        code: "const x = a // comment\n/b/g\nconst y = 1;\n",
+      },
+      {
+        name: "ts standalone line comment before division",
+        lang: "typescript",
+        code: "const x = a;\n// comment\n/b/g\nconst y = 1;\n",
+      },
+      {
+        name: "ts blank line before division and call",
+        lang: "typescript",
+        code: "const x = a\n\n/b/g\nfoo\n\n()\n",
+      },
+      {
+        name: "ts non-start hashbang and object catch property",
+        lang: "typescript",
+        code: "const a = 1;\n#!not-hashbang\nconst obj = {\n  catch: 1,\n};\n",
+      },
+      {
+        name: "js object catch property and template with backtick",
+        lang: "javascript",
+        code: 'const obj = {\n  catch: 1,\n};\nconst s = `hello ${"`"}\nconst x = 1;\n`;\n',
+      },
+      {
+        name: "json string before newline colon",
+        lang: "json",
+        code: '{\n  "foo"\n  : 1,\n  "bar": 2\n}\n',
+      },
+      {
+        name: "java text block, multiline generics, and multiline import",
+        lang: "java",
+        code: 'import java.util.\n\nList;\nclass A {\n  String s = """\n    hello "\n    world\n    """;\n  Map<\n    String,\n    // comment\n    Integer\n  > m;\n}\n',
+      },
+      {
+        name: "c line-continued comment and multiline macro",
+        lang: "c",
+        code: "// comment \\\nint x = 1;\n#define FOO \\\n  (1 + 2)\nint y = 3;\n",
+      },
+      {
+        name: "css blank line before brace, semicolon after brace, and multiline atrule",
+        lang: "css",
+        code: "div\n\n{\n  color: red;\n};\nfoo {\n  color: green;\n}\n@media (\n  min-width: 1px;\n) {\n  a { color: blue; }\n}\n",
+      },
+      {
+        name: "go raw backtick string with quotes and comments",
+        lang: "go",
+        code: 'package main\nfunc main() {\n\ts := `hello "world" // not comment\n\tx := 1\n\t`\n\t_ = s\n}\n',
+      },
+    ];
+
+    for (const { name, lang, code } of cases) {
+      // Stream character-by-character and by lines to hit every possible prefix cut.
+      for (let cut = 1; cut <= code.length; cut++) {
+        const prefix = code.slice(0, cut);
+        expect(highlightCode(prefix, lang), `${name} (${lang}@${cut})`).toEqual(tokenLines(prefix, lang));
+      }
+    }
+  });
+
+  test("randomized streaming fuzz matches full tokenLines byte-for-byte across all incremental languages", () => {
+    // Deterministic xorshift32 PRNG.
+    let seed = 0x5eed1234;
+    const rand = (n: number) => {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      return (seed >>> 0) % n;
+    };
+
+    const fragments: Record<string, string[]> = {
+      typescript: [
+        "const x = a // comment\n",
+        "/b/g\n",
+        "const s = `a ${`b`} c\n",
+        "line 2`;\n",
+        'const t = "hello \\',
+        '\nworld";\n',
+        "export function f<T,\n",
+        "U>(a: T): U {\n",
+        "  /* block\n",
+        "  comment */\n",
+        "  return a;\n",
+        "}\n",
+        "foo\n",
+        "\n",
+        "()\n",
+        "const obj = {\n  catch: 1,\n};\n",
+      ],
+      javascript: [
+        "const x = a // comment\n",
+        "/re/gi\n",
+        'const s = `hi ${"`"}\n',
+        "next`;\n",
+        "function f(\n  a,\n  b\n) {\n",
+        "  return a + b;\n}\n",
+        "const o = {\n  \"k\"\n  : 1,\n};\n",
+        "foo(a)\n\n{\n  return 1;\n}\n",
+        "\n",
+      ],
+      go: [
+        "package main\n",
+        's := `raw "q" \'c\'\n',
+        "line2`\n",
+        "/* block\n",
+        "end */\n",
+        "func f() int {\n",
+        "\t// comment\n",
+        "\treturn 1\n",
+        "}\n",
+        "\n",
+      ],
+      python: [
+        "def f(a,\n  b):\n",
+        "    '''Don't fail\n",
+        "    x = 1\n",
+        "    '''\n",
+        '    s = """say "\n',
+        '    """\n',
+        '    t = f"""hi "{a}\n',
+        '    """\n',
+        "    # comment\n",
+        "    return a + \\\n",
+        "        b\n",
+        "\n",
+      ],
+      rust: [
+        "fn main() {\n",
+        '    let a = r#"say "\n',
+        '    let x = 1;\n',
+        '    "#;\n',
+        '    let b = br##"q"#;\n',
+        '    "##;\n',
+        "    /* outer /* inner */ end */\n",
+        "    #[cfg(\n      a = 1;\n    )]\n",
+        "    let p = x | y;\n",
+        "    let f = |z| { z };\n",
+        "}\n",
+        "\n",
+      ],
+      json: [
+        "{\n",
+        '  "a"\n  : 1,\n',
+        '  "b": "hello",\n',
+        "  // comment\n",
+        "  /* block\n  c */\n",
+        '  "c": [true, false, null]\n',
+        "}\n",
+      ],
+      c: [
+        "// line \\\n",
+        "int x = 1;\n",
+        "#define ADD(a, b) \\\n",
+        "  ((a) + (b))\n",
+        'const char *s = "a \\\n',
+        'b";\n',
+        "/* block\n",
+        "comment */\n",
+        "struct S {\n  int v;\n};\n",
+        "\n",
+      ],
+      cpp: [
+        'auto s = R"(hello "\n',
+        "int a = 1;\n",
+        ')";\n',
+        'auto t = R"d(q");\n',
+        ')d";\n',
+        "template <\n  typename T\n>\n",
+        "class Foo : public\n  Bar\n{\n};\n",
+        "// c \\\n",
+        "int z = 0;\n",
+        "\n",
+      ],
+      java: [
+        "import java.util.\n\nList;\n",
+        "class Main {\n",
+        '  String s = """\n    hi "\n    """;\n',
+        "  Map<\n    String,\n    // c\n    Integer\n  > m;\n",
+        "  /* block\n  c */\n",
+        "  int x = 1;\n",
+        "}\n",
+        "\n",
+      ],
+      css: [
+        "div,\n",
+        "span\n\n{\n",
+        "  color: red;\n",
+        "}\n",
+        "@media (\n  min-width: 1px;\n) {\n  a { color: blue; }\n}\n",
+        "/* block\ncomment */\n",
+        'a[title="x"]\n{\n  background: url(\n    "a.png"\n  );\n}\n',
+      ],
+    };
+
+    for (const [lang, pool] of Object.entries(fragments)) {
+      for (let trial = 0; trial < 8; trial++) {
+        const pieces: string[] = [];
+        const len = 8 + rand(8);
+        for (let i = 0; i < len; i++) pieces.push(pool[rand(pool.length)]!);
+        const code = pieces.join("");
+        let pos = 0;
+        while (pos < code.length) {
+          pos = Math.min(code.length, pos + 1 + rand(19));
+          const prefix = code.slice(0, pos);
+          expect(highlightCode(prefix, lang), `fuzz ${lang}#${trial}@${pos}`).toEqual(tokenLines(prefix, lang));
+        }
+      }
+    }
+  });
 });
 
 describe("highlightRows", () => {
