@@ -415,7 +415,7 @@ func (q *Queries) ListMessagesPageLatest(ctx context.Context, arg ListMessagesPa
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]Message, 0, min(arg.Limit, 256))
+	items := []Message{}
 	for rows.Next() {
 		var i Message
 		if err := rows.Scan(
@@ -469,7 +469,7 @@ func (q *Queries) ListMessagesPageBefore(ctx context.Context, arg ListMessagesPa
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]Message, 0, min(arg.Limit, 256))
+	items := []Message{}
 	for rows.Next() {
 		var i Message
 		if err := rows.Scan(

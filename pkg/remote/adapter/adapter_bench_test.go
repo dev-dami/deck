@@ -26,7 +26,8 @@ func BenchmarkListMessagesPage(b *testing.B) {
 	}
 	defer conn.Close()
 
-	q := db.New(conn)
+	q, cache := db.NewCached(conn)
+	defer cache.Close()
 
 	sessions := session.NewService(q, conn)
 	messages := message.NewService(q)

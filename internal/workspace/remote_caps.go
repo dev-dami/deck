@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -441,6 +442,12 @@ func (w *DeckWorkspace) EditMessage(ctx context.Context, sessionID, messageID, t
 	return w.app.Messages.Update(ctx, row)
 }
 
+type trackedThemeFile struct {
+	path    string
+	modUnix int64
+	size    int64
+}
+
 type themeCache struct {
 	mu         sync.Mutex
 	valid      bool
@@ -449,9 +456,7 @@ type themeCache struct {
 	themesDir  string
 	dirExists  bool
 	dirModUnix int64
-	filePath   string
-	fileMod    int64
-	fileSize   int64
+	files      []trackedThemeFile
 	theme      Theme
 	version    uint64
 }
@@ -503,37 +508,141 @@ func (w *DeckWorkspace) cachedTheme() (Theme, uint64) {
 		dirModUnix = fi.ModTime().UnixNano()
 	}
 
-	var filePath string
-	var fileMod, fileSize int64
-	if dirExists {
-		candidate := filepath.Join(c.themesDir, strings.ToLower(name)+".json")
-		if fi, err := os.Stat(candidate); err == nil && !fi.IsDir() {
-			filePath = candidate
-			fileMod = fi.ModTime().UnixNano()
-			fileSize = fi.Size()
-		}
-	}
-
 	if c.valid &&
 		c.name == name &&
 		c.dirExists == dirExists &&
 		c.dirModUnix == dirModUnix &&
-		c.filePath == filePath &&
-		c.fileMod == fileMod &&
-		c.fileSize == fileSize {
+		trackedThemeFilesUnchanged(c.files) {
 		return c.theme, c.version
 	}
 
-	c.theme = themeFor(name)
+	files := resolveThemeFiles(c.themesDir, name, dirExists)
+	next := themeFor(name)
+	if !c.valid || !themeEqual(c.theme, next) {
+		c.theme = next
+		c.version++
+	}
 	c.name = name
 	c.dirExists = dirExists
 	c.dirModUnix = dirModUnix
-	c.filePath = filePath
-	c.fileMod = fileMod
-	c.fileSize = fileSize
+	c.files = files
 	c.valid = true
-	c.version++
 	return c.theme, c.version
+}
+
+func trackedThemeFilesUnchanged(files []trackedThemeFile) bool {
+	for _, f := range files {
+		fi, err := os.Stat(f.path)
+		if err != nil || fi.IsDir() {
+			return false
+		}
+		if fi.ModTime().UnixNano() != f.modUnix || fi.Size() != f.size {
+			return false
+		}
+	}
+	return true
+}
+
+// resolveThemeFiles walks name and its "base" inheritance chain in themesDir
+// (using strings.EqualFold lookup matching internal/theme) and returns metadata
+// for every custom theme file involved so in-place edits to child or parent
+// files invalidate the cache.
+func resolveThemeFiles(themesDir, name string, dirExists bool) []trackedThemeFile {
+	if !dirExists {
+		return nil
+	}
+
+	var (
+		entriesLoaded bool
+		entries       []os.DirEntry
+	)
+	findFile := func(key string) (string, os.FileInfo, bool) {
+		direct := filepath.Join(themesDir, key+".json")
+		if fi, err := os.Stat(direct); err == nil && !fi.IsDir() {
+			return direct, fi, true
+		}
+		if !entriesLoaded {
+			entries, _ = os.ReadDir(themesDir)
+			entriesLoaded = true
+		}
+		target := key + ".json"
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.EqualFold(entry.Name(), target) {
+				p := filepath.Join(themesDir, entry.Name())
+				if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+					return p, fi, true
+				}
+			}
+		}
+		return "", nil, false
+	}
+
+	normalize := func(n string) string {
+		k := strings.ToLower(n)
+		switch k {
+		case "", "charmtone", "charmtone-panther":
+			return theme.DefaultThemeName()
+		default:
+			return k
+		}
+	}
+
+	var files []trackedThemeFile
+	visited := map[string]bool{}
+	seenPath := map[string]bool{}
+	var walk func(n string)
+	walk = func(n string) {
+		key := normalize(n)
+		if visited[key] {
+			return
+		}
+		visited[key] = true
+
+		p, fi, ok := findFile(key)
+		if !ok {
+			// If themeFor falls back to "deck", also track any custom deck.json.
+			if key != theme.DefaultThemeName() {
+				walk(theme.DefaultThemeName())
+			}
+			return
+		}
+		if !seenPath[p] {
+			seenPath[p] = true
+			files = append(files, trackedThemeFile{
+				path:    p,
+				modUnix: fi.ModTime().UnixNano(),
+				size:    fi.Size(),
+			})
+		}
+
+		data, err := os.ReadFile(p)
+		if err != nil {
+			walk(theme.DefaultThemeName())
+			return
+		}
+		var hdr struct {
+			Base string `json:"base"`
+		}
+		if err := json.Unmarshal(data, &hdr); err != nil {
+			walk(theme.DefaultThemeName())
+			return
+		}
+		base := hdr.Base
+		if base == "" {
+			base = theme.DefaultThemeName()
+		}
+		if strings.EqualFold(base, key) {
+			return
+		}
+		walk(base)
+	}
+
+	walk(name)
+	return files
+}
+
+func themeEqual(a, b Theme) bool {
+	return maps.Equal(a.Palette, b.Palette) && maps.Equal(a.Kinds, b.Kinds)
 }
 
 // themeFor resolves a theme by name, falling back to Deck's own.

@@ -353,10 +353,13 @@ async function main(): Promise<void> {
   const deckPath = findDeck(bundledDir);
   // build compiles proto/deck/v1/deck.proto to dist/app/proto/deck.proto.json.
   const Service = loadService(join(__dirname, "..", "proto", "deck.proto"));
-  // Immediate PATH (env + well-known dirs) avoids blocking startup on a login
-  // shell when an agent CLI is already resolvable; login shell warms lazily
-  // in the background after the window opens.
+  // When launched with a populated PATH (terminal/dev or Windows), use the
+  // immediate PATH when an agent CLI is discoverable and warm the login shell
+  // lazily; on bare GUI launches (e.g. macOS Dock /usr/bin:/bin:/usr/sbin:/sbin),
+  // start warming the login shell right away so the first engine gets the full
+  // user PATH (nvm/mise/asdf/shell rc).
   const envPath = createEnginePath();
+  if (envPath.bare) envPath.warm();
   const enginePathForStart = () => envPath.forEngine((p) => findAgentClis(p).some((c) => c.path !== null));
   const decks = new RpcDecks(deckPath, Service, (id, ev) => win?.webContents.send(RPC_EVENT_CHANNEL, id, ev), enginePathForStart, writeLog);
   // The phone link runs the engine's `mobile connect`; the relay it starts

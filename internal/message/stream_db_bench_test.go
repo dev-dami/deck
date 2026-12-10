@@ -30,7 +30,8 @@ func BenchmarkTokenToDB(b *testing.B) {
 					b.Fatal(err)
 				}
 				defer conn.Close()
-				q := db.New(conn)
+				q, cache := db.NewCached(conn)
+				defer cache.Close()
 				sess, err := session.NewService(q, conn).Create(ctx, "bench")
 				if err != nil {
 					b.Fatal(err)
@@ -70,7 +71,8 @@ func BenchmarkDeleteSessionMessages(b *testing.B) {
 		b.Fatal(err)
 	}
 	defer conn.Close()
-	q := db.New(conn)
+	q, cache := db.NewCached(conn)
+	defer cache.Close()
 	sessions := session.NewService(q, conn)
 	sess, err := sessions.Create(ctx, "bench-delete")
 	if err != nil {

@@ -485,9 +485,6 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing usageTotalsStmt: %w", cerr)
 		}
 	}
-	if cerr := q.cache.closeAll(); cerr != nil && err == nil {
-		err = fmt.Errorf("error closing cached statements: %w", cerr)
-	}
 	return err
 }
 
@@ -498,9 +495,6 @@ func (q *Queries) exec(ctx context.Context, stmt *sql.Stmt, query string, args .
 	case stmt != nil:
 		return stmt.ExecContext(ctx, args...)
 	default:
-		if cached := q.cachedStmt(ctx, query); cached != nil {
-			return cached.ExecContext(ctx, args...)
-		}
 		return q.db.ExecContext(ctx, query, args...)
 	}
 }
@@ -512,9 +506,6 @@ func (q *Queries) query(ctx context.Context, stmt *sql.Stmt, query string, args 
 	case stmt != nil:
 		return stmt.QueryContext(ctx, args...)
 	default:
-		if cached := q.cachedStmt(ctx, query); cached != nil {
-			return cached.QueryContext(ctx, args...)
-		}
 		return q.db.QueryContext(ctx, query, args...)
 	}
 }
@@ -526,9 +517,6 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 	case stmt != nil:
 		return stmt.QueryRowContext(ctx, args...)
 	default:
-		if cached := q.cachedStmt(ctx, query); cached != nil {
-			return cached.QueryRowContext(ctx, args...)
-		}
 		return q.db.QueryRowContext(ctx, query, args...)
 	}
 }
@@ -536,7 +524,6 @@ func (q *Queries) queryRow(ctx context.Context, stmt *sql.Stmt, query string, ar
 type Queries struct {
 	db                                   DBTX
 	tx                                   *sql.Tx
-	cache                                stmtCache
 	behaviorByDayStmt                    *sql.Stmt
 	behaviorCountsStmt                   *sql.Stmt
 	createFileStmt                       *sql.Stmt
