@@ -26,7 +26,7 @@ import (
 	"github.com/dev-dami/deck/pkg/remote/wire"
 )
 
-// addRemoteFlags registers the flags `deck remote` and `deck --remote` share.
+// addRemoteFlags registers the flags `deck remote` and `deck serve --remote` share.
 func addRemoteFlags(fs *pflag.FlagSet) {
 	fs.Int("port", server.DefaultPort, "Port for remote control (0 picks a free one)")
 	fs.Bool("lan", false, "Let phones on the same Wi-Fi connect (self-signed https)")
@@ -42,9 +42,9 @@ Only this machine can connect unless you add --lan, which serves https with
 a certificate made for this project; the phone compares its fingerprint
 with the one shown here before it pairs.
 
-Deck keeps one process per project folder, so while this runs the terminal
-UI cannot open the same project. To use both, run 'deck --remote' instead.
-Pair a phone with 'deck remote pair' from another terminal.`,
+Deck keeps one process per project folder. To run teammates and phone remote
+together, use 'deck serve --remote' instead. Pair a phone with
+'deck remote pair' from another terminal.`,
 	Example: `
 # Same Wi-Fi
 deck remote --lan
@@ -115,9 +115,6 @@ func init() {
 	remoteDevicesCmd.Flags().String("deny-yolo", "", "Take yolo away from this phone")
 	remoteCmd.AddCommand(remotePairCmd, remoteDevicesCmd, remoteRevokeCmd)
 	rootCmd.AddCommand(remoteCmd)
-
-	rootCmd.Flags().Bool("remote", false, "Also serve this session to your phone (see 'deck remote --help')")
-	addRemoteFlags(rootCmd.Flags())
 }
 
 func deviceErr(err error, id string) error {
@@ -313,7 +310,7 @@ func runRemotePair(cmd *cobra.Command, _ []string) error {
 	ad, err := store.ReadAdvert()
 	if err != nil {
 		if errors.Is(err, auth.ErrNoServer) {
-			return errors.New("deck remote is not running for this project; start 'deck remote' or 'deck --remote' first")
+			return errors.New("deck remote is not running for this project; start 'deck remote' or 'deck serve --remote' first")
 		}
 		return err
 	}

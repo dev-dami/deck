@@ -41,7 +41,7 @@ The streaming path has benchmarks: `go test ./internal/deck/store/ -bench Append
 To profile Deck itself, set `DECK_PPROF` to a folder:
 
 ```sh
-DECK_PPROF=/tmp/deckprof go run .
+DECK_PPROF=/tmp/deckprof go run . serve --rpc
 go tool pprof /tmp/deckprof/deck-cpu-<pid>.pprof
 ```
 

@@ -4,7 +4,7 @@
 // scripts/verify-dist.ts rebuilds into a temp dir (--out) and diffs.
 import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { renderIcon } from "./scripts/icons";
 
 const root = import.meta.dir;
@@ -44,21 +44,34 @@ function clean(dir: string): void {
   }
 }
 
+// Content-only hash so bundle filenames depend strictly on emitted bytes,
+// never on the absolute checkout path (Bun.build's built-in [hash] includes
+// source paths and diverges across worktrees / CI runners).
+export function contentHash(data: Uint8Array): string {
+  return createHash("sha256").update(data).digest("hex").slice(0, 8);
+}
+
+export function hashedFilename(rawName: string, data: Uint8Array): string {
+  const dot = rawName.lastIndexOf(".");
+  const hash = contentHash(data);
+  if (dot <= 0) return `${rawName}-${hash}`;
+  return `${rawName.slice(0, dot)}-${hash}${rawName.slice(dot)}`;
+}
+
 async function bundle(dist: string, target: "v2" | "hosted"): Promise<{ js: string; css: string }> {
   const entry =
     target === "hosted" ? join(root, "src", "hosted", "main.tsx") : join(root, "src", "main.tsx");
   const result = await Bun.build({
     entrypoints: [entry, join(root, "src", "style.css")],
-    outdir: dist,
     target: "browser",
     format: "esm",
     minify: true,
     sourcemap: "none",
     splitting: false,
     naming: {
-      entry: "[name]-[hash].[ext]",
-      chunk: "[name]-[hash].[ext]",
-      asset: "[name]-[hash].[ext]",
+      entry: "[name].[ext]",
+      chunk: "[name].[ext]",
+      asset: "[name].[ext]",
     },
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
   });
@@ -66,7 +79,13 @@ async function bundle(dist: string, target: "v2" | "hosted"): Promise<{ js: stri
     for (const log of result.logs) console.error(log);
     fail("bundling the app");
   }
-  const names = result.outputs.map((o) => o.path.slice(dist.length + 1).replaceAll("\\", "/"));
+  const names: string[] = [];
+  for (const output of result.outputs) {
+    const bytes = new Uint8Array(await output.arrayBuffer());
+    const name = hashedFilename(basename(output.path.replaceAll("\\", "/")), bytes);
+    writeFileSync(join(dist, name), bytes);
+    names.push(name);
+  }
   const js = names.find((n) => n.endsWith(".js"));
   const css = names.find((n) => n.endsWith(".css"));
   if (js === undefined || css === undefined)

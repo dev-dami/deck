@@ -22,9 +22,10 @@ const BARE_SYSTEM_DIRS = new Set(["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/Li
 // POSIX, meaning user shell rc managers have not populated it yet. Always
 // false on Windows.
 export function isBarePath(pathValue: string | undefined, platform: NodeJS.Platform = process.platform): boolean {
+  const sep = platform === "win32" ? ";" : ":";
   if (platform === "win32") return false;
   const parts = (pathValue ?? "")
-    .split(delimiter)
+    .split(sep)
     .map((dir) => (dir.length > 1 ? dir.replace(/\/+$/, "") : dir))
     .filter((dir) => dir !== "");
   if (parts.length === 0) return true;

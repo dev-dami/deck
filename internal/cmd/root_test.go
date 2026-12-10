@@ -23,8 +23,8 @@ func TestRootCommands(t *testing.T) {
 
 func TestRootFlags(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"yolo", "session", "continue"} {
-		require.NotNil(t, rootCmd.Flags().Lookup(name), "missing --%s", name)
+	for _, gone := range []string{"yolo", "session", "continue", "remote", "port", "lan"} {
+		require.Nil(t, rootCmd.Flags().Lookup(gone), "dead TUI flag --%s is still registered on rootCmd", gone)
 	}
 	for _, name := range []string{"cwd", "data-dir", "debug"} {
 		require.NotNil(t, rootCmd.PersistentFlags().Lookup(name), "missing --%s", name)
