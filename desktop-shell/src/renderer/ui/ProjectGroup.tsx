@@ -32,7 +32,7 @@ const itemKey = (x: SidebarItem) => `${x.source}/${x.s.id}`;
 // page. Its radius is the rows' (--row-radius, styles.css).
 export const navRow = (on: boolean) =>
   cn(
-    "flex h-7.5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-(--row-radius) px-2.5 text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0",
+    "flex h-7.5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-(--row-radius) px-2.5 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0",
     on ? "bg-selected font-medium text-foreground" : "text-muted-foreground hover:bg-hover hover:text-foreground",
   );
 
@@ -195,7 +195,7 @@ export function SharedGroup({ shared, open, onOpen }: { shared: SharedEntry[]; o
                 )}
                 onClick={() => onOpen(peer, thread)}
               >
-                <span className="min-w-0 flex-1 truncate text-[13px]">{thread.title || thread.id}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">{thread.title || thread.id}</span>
                 <span className="shrink-0 text-2xs text-faint">
                   {peer} · {thread.role}
                 </span>
@@ -279,7 +279,7 @@ export function ProjectFilter({
               "project-filter flex min-w-0 cursor-pointer items-center gap-1 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
               variant === "heading"
                 ? "h-6 flex-1 rounded-(--row-radius) pl-2.5 font-medium text-2xs text-faint hover:text-muted-foreground aria-expanded:text-muted-foreground"
-                : "h-7 max-w-44 rounded-[8px] px-2 text-[12.5px] text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover",
+                : "h-7 max-w-44 rounded-(--radius-control) px-2 text-code text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover",
               filter !== null && "text-muted-foreground",
             )}
             aria-expanded={open}
@@ -305,18 +305,19 @@ export function ProjectFilter({
               {detail(p)}
               {filter === p.key && <Check className="mt-0.5" />}
             </MenuItem>
-            <button
-              type="button"
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
               aria-label={`Close ${p.name}`}
               title="Close project"
-              className="mr-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground opacity-0 outline-none hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-focus-within:opacity-100 group-hover:opacity-100"
+              className="mr-1 opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
               onClick={run(() => {
                 if (filter === p.key) onFilter(null);
                 onCloseProject(p.key);
               })}
             >
-              <X className="size-3.5" />
-            </button>
+              <X />
+            </Button>
           </div>
         ))}
         {rest.length > 0 && (

@@ -4,7 +4,8 @@ import type { DeckBridge, PairOutcome, SavedServer } from "../../shared/bridge";
 import { parsePairText } from "../connect";
 import { cn } from "../lib/cn";
 import { Button } from "./kit/button";
-import { fieldClass } from "./kit/dialog";
+import { Card } from "./kit/card";
+import { Input } from "./kit/field";
 import { isMac } from "./keys";
 import { ProjectIcon } from "./ProjectIcon";
 import { ActionCard, base, FirstFrame, FirstHero, FirstNotes, Notice, StartFailed, type StartFailure, stagger } from "./Welcome";
@@ -12,7 +13,7 @@ import { ActionCard, base, FirstFrame, FirstHero, FirstNotes, Notice, StartFaile
 // A list row on a card of glass: a name and its path; the return key shows
 // on the row under the pointer.
 const rowClass =
-  "group flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-3 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-selected disabled:cursor-default disabled:opacity-50";
+  "group flex w-full cursor-pointer items-center gap-3 rounded-(--radius-control) px-3 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-selected disabled:cursor-default disabled:opacity-50";
 
 // The recent folders: a click starts Deck in one.
 function Recent({
@@ -31,7 +32,7 @@ function Recent({
     setError(await onFolder(dir));
   };
   return (
-    <section aria-label="Open a folder" className="first-card liquid flex animate-enter flex-col gap-1.5 rounded-(--radius) px-4 py-3" style={stagger(2)}>
+    <Card as="section" aria-label="Open a folder" className="first-card liquid flex animate-enter flex-col gap-1.5 bg-(--glass-fill) px-4 py-3 ring-0" style={stagger(2)}>
       <h2 className="font-medium text-faint text-xs">Recent projects</h2>
       {recent.length > 0 ? (
         <ul className="servers recent -mx-3 flex flex-col" aria-label="Recent folders">
@@ -57,7 +58,7 @@ function Recent({
           None yet. Add a folder and Deck opens it; agents work there until you close it or quit.
         </p>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -124,7 +125,7 @@ function Pair({
   const https = text.trim().toLowerCase().startsWith("https:");
 
   return (
-    <section aria-label="Pair" className="first-card liquid flex animate-enter flex-col gap-1.5 rounded-(--radius) p-4">
+    <Card as="section" aria-label="Pair" className="first-card liquid flex animate-enter flex-col gap-1.5 bg-(--glass-fill) p-4 ring-0">
       <h2 className="font-medium text-faint text-xs">Pair with a Deck</h2>
       {servers.length > 0 && (
         <ul className="servers -mx-3 flex flex-col" aria-label="Paired servers">
@@ -163,11 +164,11 @@ function Pair({
           </Step>
           <Step n={3}>Paste the link or the invite line it prints.</Step>
         </ol>
-        <label className="field flex flex-col gap-1.5">
+        <label className="flex flex-col gap-1.5">
           <span className="font-medium text-xs">Pairing link or invite line</span>
-          <input
+          <Input
             id="pair-input"
-            className={cn(fieldClass, "h-9 font-mono text-xs placeholder:font-sans")}
+            className="h-9 font-mono text-xs placeholder:font-sans"
             value={text}
             placeholder="http://127.0.0.1:7878/#pair=…  or  deck://pair?…"
             spellCheck={false}
@@ -178,10 +179,10 @@ function Pair({
           />
         </label>
         {https && (
-          <label className="field flex animate-enter flex-col gap-1.5">
+          <label className="flex animate-enter flex-col gap-1.5">
             <span className="font-medium text-xs">Certificate fingerprint (SHA-256, as deck remote prints it)</span>
-            <input
-              className={cn(fieldClass, "h-9 font-mono text-xs")}
+            <Input
+              className="h-9 font-mono text-xs"
               value={fp}
               placeholder="AB:CD:…"
               spellCheck={false}
@@ -194,7 +195,7 @@ function Pair({
           {busy ? "Pairing…" : "Pair"}
         </Button>
       </div>
-    </section>
+    </Card>
   );
 }
 

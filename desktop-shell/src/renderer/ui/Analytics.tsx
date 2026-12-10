@@ -28,8 +28,9 @@ import { useLimits } from "../limitsState";
 import type { ProjectApi, Usage } from "../project";
 import { ChevronRight } from "./icons";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 import { KindLimitControls } from "./Limits";
-import { segmentItem, segmentTrack } from "./kit/segmented";
+import { Segmented } from "./kit/segmented";
 import { compact, dollars, niceCeil } from "./Usage";
 import { AgentGlyph } from "./Welcome";
 
@@ -307,7 +308,7 @@ function TimeChart({
       )}
       {hover !== null && (
         <div
-          className="material pointer-events-none absolute top-0 z-10 w-max -translate-x-1/2 rounded-[10px] px-3 py-2 text-xs"
+          className="material pointer-events-none absolute top-0 z-10 w-max -translate-x-1/2 rounded-(--radius-control) px-3 py-2 text-xs"
           style={{ left: `clamp(5rem, ${x(hover)}px, calc(100% - 5rem))` }}
           role="status"
         >
@@ -358,7 +359,7 @@ function Stat({ label, value, detail }: { label: string; value: ReactNode; detai
   return (
     <div className="flex min-w-0 flex-col gap-0.5" data-stat={label}>
       <dt className="text-2xs text-faint">{label}</dt>
-      <dd className="truncate text-[13px] tabular-nums">{value}</dd>
+      <dd className="truncate text-sm tabular-nums">{value}</dd>
       {detail !== undefined && <dd className="truncate text-2xs text-faint tabular-nums">{detail}</dd>}
     </div>
   );
@@ -435,21 +436,29 @@ function KindSection({
   const lastHour = data.hours.findLast((h) => h.kind === kind && h.at <= now)?.at;
 
   return (
-    <section aria-label={kindName(kind)} className="flex flex-col gap-5 rounded-(--sheet-radius) border border-hairline bg-surface-1 px-5 pt-4 pb-4" data-kind-section={kind}>
+    <Card as="section" aria-label={kindName(kind)} className="flex flex-col gap-5 px-5 py-4" data-kind-section={kind}>
       <header className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <AgentGlyph kind={kind} mark={kindMark(theme, kind)} className="text-[15px]" />
-        <h2 className="font-semibold text-[13px]">{kindName(kind)}</h2>
+        <h2 className="font-semibold text-sm">{kindName(kind)}</h2>
         {win?.plan !== undefined && win.plan !== "" && <span className="text-faint text-xs capitalize">{win.plan} plan</span>}
         {limits !== undefined && <div className="ml-auto">{limits}</div>}
         {windows.length > 1 && (
-          <div className={cn(segmentTrack(), limits === undefined && "ml-auto")} role="radiogroup" aria-label={`${kindName(kind)} window`}>
-            {states.map(({ w, s }) => (
-              <button key={w.windowId} type="button" role="radio" aria-checked={w === win} onClick={() => setPick(w.windowId)} className={segmentItem({ on: w === win })}>
-                {w.label}
-                {s !== null && <span className="text-faint tabular-nums">{pct(s.remaining)}</span>}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            equal={false}
+            label={`${kindName(kind)} window`}
+            value={win?.windowId ?? ""}
+            onChange={setPick}
+            className={cn(limits === undefined && "ml-auto")}
+            options={states.map(({ w, s }) => ({
+              value: w.windowId,
+              label: (
+                <>
+                  {w.label}
+                  {s !== null && <span className="text-faint tabular-nums">{pct(s.remaining)}</span>}
+                </>
+              ),
+            }))}
+          />
         )}
       </header>
 
@@ -516,7 +525,7 @@ function KindSection({
         <div className="flex flex-col gap-2 border-hairline border-t pt-4">
           <h3 className="text-2xs text-faint">By agent, in this range</h3>
           {agents.map((a) => (
-            <div key={a.agentId} className="flex items-center gap-3 text-[13px]">
+            <div key={a.agentId} className="flex items-center gap-3 text-sm">
               <span className="w-32 shrink-0 truncate">{a.agentId}</span>
               <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full" style={{ background: `color-mix(in srgb, ${kindColour(kind)} 14%, transparent)` }}>
                 <span className="block h-full rounded-full" style={{ width: `${(a.tokens / agentTotal) * 100}%`, minWidth: 6, background: kindColour(kind) }} />
@@ -528,7 +537,7 @@ function KindSection({
           ))}
         </div>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -594,42 +603,39 @@ export function Analytics({
   return (
     <div className="flex flex-col gap-6" data-analytics="">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className={segmentTrack()} role="tablist" aria-label="Agents">
-          {["all", ...kinds].map((k) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => set({ tab: k })} className={segmentItem({ on: tab === k })}>
-              {k !== "all" && <AgentGlyph kind={k} mark={kindMark(theme, k)} className="w-auto text-xs" />}
-              {k === "all" ? "All" : kindName(k)}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          role="tablist"
+          equal={false}
+          label="Agents"
+          value={tab}
+          onChange={(k) => set({ tab: k })}
+          options={["all", ...kinds].map((k) => ({
+            value: k,
+            icon: k !== "all" ? <AgentGlyph kind={k} mark={kindMark(theme, k)} className="w-auto text-xs" /> : undefined,
+            label: k === "all" ? "All" : kindName(k),
+          }))}
+        />
         <div className="flex items-center gap-1.5">
           <span className="text-2xs text-faint">Burn rate</span>
-          <div className={segmentTrack()} role="radiogroup" aria-label="Burn rate over">
-            {BURNS.map((b) => (
-              <button key={b} type="button" role="radio" aria-checked={settings.burn === b} onClick={() => set({ burn: b })} className={segmentItem({ on: settings.burn === b })}>
-                {b}h
-              </button>
-            ))}
-          </div>
+          <Segmented
+            equal={false}
+            label="Burn rate over"
+            value={String(settings.burn)}
+            onChange={(v) => set({ burn: Number(v) as Burn })}
+            options={BURNS.map((b) => ({ value: String(b), label: `${b}h` }))}
+          />
         </div>
         <div className="ml-auto flex items-center gap-1.5">
-          <div className={segmentTrack()} role="radiogroup" aria-label="Span">
-            {SPANS.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                role="radio"
-                aria-checked={span.id === s.id}
-                onClick={() => {
-                  set({ span: s.id });
-                  setOffset(0);
-                }}
-                className={segmentItem({ on: span.id === s.id })}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            equal={false}
+            label="Span"
+            value={span.id}
+            onChange={(v) => {
+              set({ span: v });
+              setOffset(0);
+            }}
+            options={SPANS.map((s) => ({ value: s.id, label: s.label }))}
+          />
           <span className="min-w-28 text-center text-muted-foreground text-xs tabular-nums" data-range="">
             {span.ms <= DAY ? `${dayHour(from)} – ${dayHour(to)}` : `${shortDate(from)} – ${shortDate(to)}`}
           </span>

@@ -17,8 +17,9 @@ import {
   validateProfile,
 } from "../profiles";
 import { Button } from "./kit/button";
-import { Confirm, Dialog, fieldClass } from "./kit/dialog";
-import { segmentItem, segmentTrack } from "./kit/segmented";
+import { Confirm, Dialog } from "./kit/dialog";
+import { Input, Select, Textarea } from "./kit/field";
+import { Segmented } from "./kit/segmented";
 import { Row, Section } from "./kit/settings";
 
 // Settings > Agents > Profiles (docs/design/agents-and-mentions.md): the
@@ -81,14 +82,14 @@ export function ProfilesEditor({ kinds, theme }: { kinds: readonly string[]; the
                 <li key={`${p.scope}:${p.name}`}>
                   <button
                     type="button"
-                    className="profile -mx-2 flex h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-[10px] px-2 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
+                    className="profile -mx-2 flex h-11 w-[calc(100%+1rem)] cursor-pointer items-center gap-3 rounded-(--radius-control) px-2 text-left outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
                     data-profile={p.name}
                     aria-label={`Edit ${p.name}`}
                     onClick={() => setEditing({ p, isNew: false })}
                   >
                     <Glyph p={p} theme={theme} />
                     <span className="flex min-w-0 flex-1 items-baseline gap-2.5">
-                      <span className="profile-name shrink-0 font-medium text-[13px]" style={{ color: hueOf(p) }}>
+                      <span className="profile-name shrink-0 font-medium text-sm" style={{ color: hueOf(p) }}>
                         {p.name}
                       </span>
                       <span className="profile-role min-w-0 truncate text-muted-foreground text-xs">{p.role || p.kind}</span>
@@ -318,7 +319,7 @@ function ProfileDialog({
       >
         <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {/* How the roster will show it: glyph, name and role. */}
-          <p className="profile-preview flex min-w-0 flex-1 items-baseline gap-2 text-[13px]" aria-label="Preview">
+          <p className="profile-preview flex min-w-0 flex-1 items-baseline gap-2 text-sm" aria-label="Preview">
             <Glyph p={p} theme={theme} className="self-center" />
             <span className="shrink-0 font-semibold" style={{ color: hueOf(p) }}>
               {name || "name"}
@@ -328,28 +329,24 @@ function ProfileDialog({
           {/* Which deck.json keeps it: this project's, or the global one for
               every project. A saved profile moves on Save. */}
           {(isNew || c.deleteProfile !== undefined) && (
-            <div className={segmentTrack()} role="radiogroup" aria-label="Keep it for">
-              {(["project", "global"] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  role="radio"
-                  aria-checked={p.scope === s}
-                  className={segmentItem({ on: p.scope === s })}
-                  onClick={() => set("scope", s)}
-                >
-                  {s === "project" ? "This project" : "Every project"}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label="Keep it for"
+              equal={false}
+              value={p.scope}
+              onChange={(s) => set("scope", s)}
+              options={[
+                { value: "project", label: "This project" },
+                { value: "global", label: "Every project" },
+              ]}
+            />
           )}
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
           <Field id={`${id}-name`} label="Name" error={shown("name")} hint={nameHint}>
-            <input
+            <Input
               {...aria("name", true)}
               autoFocus
-              className={cn(fieldClass, "h-9 font-mono text-[12.5px]")}
+              className="h-9 font-mono text-code"
               value={p.name}
               placeholder="charles"
               spellCheck={false}
@@ -359,9 +356,9 @@ function ProfileDialog({
             />
           </Field>
           <Field id={`${id}-kind`} label="Runs" error={shown("kind")}>
-            <select
+            <Select
               {...aria("kind", false)}
-              className={cn(fieldClass, "h-9 cursor-pointer py-0")}
+              className="h-9"
               value={p.kind}
               onChange={(e) => set("kind", e.target.value)}
               onBlur={leave("kind")}
@@ -372,12 +369,12 @@ function ProfileDialog({
                   {k}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field id={`${id}-model`} label="Model">
-            <input
+            <Input
               id={`${id}-model`}
-              className={cn(fieldClass, "h-9 font-mono text-[12.5px] placeholder:font-sans")}
+              className="h-9 font-mono text-code placeholder:font-sans"
               value={p.model}
               placeholder={`${p.kind || "the kind"}'s default`}
               spellCheck={false}
@@ -393,9 +390,9 @@ function ProfileDialog({
             </datalist>
           </Field>
           <Field id={`${id}-effort`} label="Effort">
-            <input
+            <Input
               id={`${id}-effort`}
-              className={cn(fieldClass, "h-9 font-mono text-[12.5px] placeholder:font-sans")}
+              className="h-9 font-mono text-code placeholder:font-sans"
               value={p.effort}
               placeholder="default"
               spellCheck={false}
@@ -410,9 +407,9 @@ function ProfileDialog({
           </Field>
         </div>
         <Field id={`${id}-role`} label="Role" error={shown("role")} hint="One line. The roster shows it, and the agent's briefing opens with it.">
-          <input
+          <Input
             {...aria("role", true)}
-            className={cn(fieldClass, "h-9")}
+            className="h-9"
             value={p.role}
             placeholder="reviewer"
             onChange={(e) => set("role", e.target.value)}
@@ -420,9 +417,9 @@ function ProfileDialog({
           />
         </Field>
         <Field id={`${id}-instructions`} label="Instructions">
-          <textarea
+          <Textarea
             id={`${id}-instructions`}
-            className={cn(fieldClass, "min-h-20 resize-y leading-relaxed")}
+            className="resize-y"
             rows={3}
             value={p.instructions}
             placeholder="Standing instructions, added to its briefing."
@@ -431,9 +428,9 @@ function ProfileDialog({
         </Field>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-3">
           <Field id={`${id}-voice`} label="Voice" error={shown("voice")}>
-            <input
+            <Input
               {...aria("voice", false)}
-              className={cn(fieldClass, "h-9")}
+              className="h-9"
               value={p.voice}
               placeholder="dry, terse"
               onChange={(e) => set("voice", e.target.value)}
@@ -458,31 +455,36 @@ function ProfileDialog({
                   />
                 ))}
                 {p.color.trim() !== "" && (
-                  <button type="button" className="cursor-pointer text-faint text-xs hover:text-muted-foreground" onClick={() => set("color", "")}>
+                  <Button
+                    variant="link"
+                    size="xs"
+                    className="h-auto px-0 font-normal text-faint hover:text-muted-foreground"
+                    onClick={() => set("color", "")}
+                  >
                     Kind's hue
-                  </button>
+                  </Button>
                 )}
               </span>
             }
           >
             <span className="relative flex">
-              <input
+              <Input
                 {...aria("color", false)}
-                className={cn(fieldClass, "h-9 pr-8 font-mono text-[12.5px] placeholder:font-sans")}
+                className="h-9 pr-8 font-mono text-code placeholder:font-sans"
                 value={p.color}
                 placeholder="the kind's hue"
                 spellCheck={false}
                 onChange={(e) => set("color", e.target.value)}
                 onBlur={leave("color")}
               />
-              <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 rounded-[4px] ring-1 ring-hairline-strong" style={{ background: hueOf(p) }} />
+              <span aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 rounded-sm ring-1 ring-hairline-strong" style={{ background: hueOf(p) }} />
             </span>
           </Field>
         </div>
         <Field id={`${id}-paths`} label="Paths" error={shown("paths")} hint="Globs it keeps to, one per line.">
-          <textarea
+          <Textarea
             {...aria("paths", true)}
-            className={cn(fieldClass, "min-h-14 resize-y font-mono text-[12.5px] placeholder:font-sans")}
+            className="min-h-14 resize-y font-mono text-code placeholder:font-sans"
             rows={2}
             value={paths}
             placeholder={"src/**\ndocs/*.md"}

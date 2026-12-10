@@ -46,7 +46,7 @@ function RowIndex({ kinds, theme, live }: { kinds: string[]; theme: Theme | null
 
 // A row's action on hover: a bare glyph that brightens.
 const rowAction =
-  "grid size-6 cursor-pointer place-items-center rounded-md text-faint outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+  "grid size-6 cursor-pointer place-items-center rounded-(--radius-control) text-faint outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 // The row's leading mark: its state's dot. A row at rest keeps the space,
 // so every title lines up.
@@ -159,7 +159,7 @@ export const ThreadRow = memo(function ThreadRow({
   ) : (
     <span
       className={cn(
-        "session-title min-w-0 flex-1 truncate text-[13px]",
+        "session-title min-w-0 flex-1 truncate text-sm",
         unread && !active ? "font-medium" : "font-normal",
         active || unread ? "text-foreground" : recede ? "text-foreground/75 group-hover/sidebar-row:text-foreground" : "text-foreground/90",
       )}

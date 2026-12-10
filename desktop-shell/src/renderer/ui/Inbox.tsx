@@ -7,6 +7,7 @@ import type { InboxItem, InboxState } from "../attention";
 import { cn } from "../lib/cn";
 import { Kbd } from "./kit/badge";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 import { EmptyPlate } from "./kit/plate";
 import { PLATES } from "../plates";
 import { ProjectIcon } from "./ProjectIcon";
@@ -55,15 +56,15 @@ function Row({
   // Only the selected item's answer wears the accent: y gives it.
   const strong = (on: boolean) => (on && selected ? "default" : "outline");
   return (
-    <div
+    <Card
       ref={ref}
       role="option"
       aria-selected={selected}
       data-item={item.id}
       data-state={item.state}
       className={cn(
-        "inbox-item card flex cursor-pointer gap-3 rounded-[12px] px-3 py-3 transition-colors",
-        selected ? "bg-selected" : "hover:bg-hover",
+        "inbox-item flex cursor-pointer gap-3 px-3 py-3 transition-colors",
+        selected ? "bg-selected ring-hairline-strong" : "hover:bg-hover",
       )}
       onClick={onSelect}
       onDoubleClick={() => item.action === "open" && actions.onOpen(item)}
@@ -71,7 +72,7 @@ function Row({
       <Icon aria-hidden className={cn("mt-px size-4 shrink-0", s.tone)} weight={item.state === "needs-you" ? "fill" : "regular"} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="inbox-label min-w-0 truncate font-medium text-[13px]">{item.label}</span>
+          <span className="inbox-label min-w-0 truncate font-medium text-sm">{item.label}</span>
           {item.at > 0 && <span className="ml-auto shrink-0 text-2xs text-faint tabular-nums">{relativeTime(new Date(item.at).toISOString(), now)}</span>}
         </div>
         <div className="-mt-1 flex min-w-0 items-center gap-1.5 text-2xs text-faint">
@@ -89,7 +90,7 @@ function Row({
           />
         )}
         {item.approval !== undefined && !isQuestion(item.approval) && (
-          <code className="block max-h-24 min-w-0 overflow-auto whitespace-pre-wrap break-all rounded-[8px] bg-code px-2.5 py-1.5 font-mono text-foreground/85 text-xs">
+          <code className="block max-h-24 min-w-0 overflow-auto whitespace-pre-wrap break-all rounded-(--radius-control) bg-code px-2.5 py-1.5 font-mono text-foreground/85 text-xs">
             {approvalSummary(item.approval)}
           </code>
         )}
@@ -132,7 +133,7 @@ function Row({
           </div>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -251,7 +252,7 @@ export function Inbox({
         >
           <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-1 pb-8">
             {groups.map((g) => (
-              <div key={g.state} role="group" aria-label={STATES[g.state].group} className="flex animate-enter flex-col gap-1">
+              <div key={g.state} role="group" aria-label={STATES[g.state].group} className="flex animate-enter flex-col gap-1.5">
                 <div aria-hidden className="flex items-baseline gap-2 px-3 pb-1 font-semibold text-xs">
                   <span className={g.state === "needs-you" ? "text-warning-foreground" : "text-muted-foreground"}>{STATES[g.state].group}</span>
                   <span className="font-normal text-faint tabular-nums">{g.items.length}</span>

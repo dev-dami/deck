@@ -4,6 +4,7 @@ import type { DeckBridge, PhoneOutcome, PhoneState } from "../../shared/bridge";
 import { cn } from "../lib/cn";
 import { codeUsable, qrPath, type ShownCode, shownCode } from "../phone";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 import { Row, Section } from "./kit/settings";
 
 const POLL_MS = 5000;
@@ -179,9 +180,9 @@ export function PhonePage({ bridge, folder }: { bridge: DeckBridge; folder: stri
           <div className="flex flex-col items-center gap-6 py-5 @md:flex-row @md:items-start">
             {/* Scanners need dark modules on a light field whatever the theme:
                 the code sits on white, framed like a card held up to the phone. */}
-            <span className="shrink-0 animate-enter rounded-[14px] bg-white p-3 ring-1 ring-black/10">
+            <Card as="span" className="shrink-0 animate-enter bg-white p-3 ring-black/10">
               <Qr code={visible} />
-            </span>
+            </Card>
             <div className="flex min-w-0 flex-1 flex-col gap-3 pt-1">
               <ol className="flex flex-col gap-2 text-sm">
                 <li className="flex items-baseline gap-3">
@@ -202,7 +203,7 @@ export function PhonePage({ bridge, folder }: { bridge: DeckBridge; folder: stri
                 </li>
               </ol>
               <p className="text-muted-foreground text-xs">Or paste this link into the app. Treat it like a password.</p>
-              <code className="block max-h-24 select-all overflow-auto break-all rounded-[8px] bg-code px-2.5 py-2 font-mono text-2xs text-muted-foreground">
+              <code className="block max-h-24 select-all overflow-auto break-all rounded-(--radius-control) bg-code px-2.5 py-2 font-mono text-2xs text-muted-foreground">
                 {visible.pairUrl}
               </code>
             </div>
@@ -217,7 +218,7 @@ export function PhonePage({ bridge, folder }: { bridge: DeckBridge; folder: stri
             <div key={d.id} className="flex items-center gap-3 py-3">
               <Smartphone aria-hidden className="size-4 shrink-0 text-faint" />
               <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium text-[13px]">{d.name === "" ? "Unnamed phone" : d.name}</span>
+                <span className="truncate font-medium text-sm">{d.name === "" ? "Unnamed phone" : d.name}</span>
                 <span className="truncate font-mono text-2xs text-faint">{d.id}</span>
               </div>
               <Button

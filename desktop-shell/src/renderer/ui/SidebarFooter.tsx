@@ -18,7 +18,7 @@ const linkDot: Record<Link, string> = {
 // The connection and the teammates: a dot or a glyph and a word, with no
 // container; the word brightens on hover.
 const quiet =
-  "flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-1 text-2xs text-faint outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+  "flex h-6 shrink-0 cursor-pointer items-center gap-1.5 rounded-(--radius-control) px-1 text-2xs text-faint outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 // The sidebar's foot: Settings, Usage, Team, the notifications' bell and
 // Close project as faint glyphs on no ground (Search, the inbox and New
@@ -81,7 +81,7 @@ export function SidebarFooter({
       {update !== null && (
         <button
           type="button"
-          className={cn("update h-6 min-w-0 cursor-pointer truncate rounded-md px-1 font-medium text-2xs text-info-foreground hover:underline", bar ? "ml-1" : "ml-auto")}
+          className={cn("update h-6 min-w-0 cursor-pointer truncate rounded-(--radius-control) px-1 font-medium text-2xs text-info-foreground hover:underline", bar ? "ml-1" : "ml-auto")}
           title={`Deck ${update.version} is downloaded. Restart to install it.`}
           onClick={update.onRestart}
         >

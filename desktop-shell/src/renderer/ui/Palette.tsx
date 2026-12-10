@@ -154,7 +154,7 @@ export function Palette({
 function Snippet({ text, query }: { text: string; query: string }) {
   const parts = markMatch(text, query);
   return (
-    <span className="palette-line palette-snippet truncate text-[11px] text-faint">
+    <span className="palette-line palette-snippet truncate text-2xs text-faint">
       {parts === null ? (
         text
       ) : (

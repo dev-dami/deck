@@ -478,7 +478,7 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
 // page is open.
 const glyph = (on: boolean) =>
   cn(
-    "relative flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-[8px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
+    "relative flex h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center rounded-(--radius-control) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4 [&_svg]:shrink-0",
     on ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-hover hover:text-foreground",
   );
 
