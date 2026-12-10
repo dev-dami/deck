@@ -387,10 +387,11 @@ such as `✳ claude-1` in the agent's hue. Themes follow light and dark.
 - **Usage.** Tokens and cost per day, agent and model, the plan's limits,
   a heat map of the last 20 weeks and when you work.
 - **Settings** (the gear, or Ctrl+,): send key, Yolo confirmation, folding,
-  time format, motion and the Yolo effect, light or dark or the system's, the
-  art direction / look preset (Horizon default, Aurora, Dune, Nebula, Liquid
-  Glass, Riso, Stitch), the theme (Deck, Apple, Tabletop, T3, Tokyo Night,
-  Catppuccin Mocha, Nord, Rosé Pine, Dracula, Solarized Light, GitHub Light)
+  time format, motion and the Yolo effect, color mode (deck, light, dark, or
+  system), the art direction / look preset (Horizon default, Aurora, Dune,
+  Nebula, Liquid Glass, Riso, Stitch), the theme (Apple, Tabletop, T3, Tokyo
+  Night, Catppuccin Mocha, Nord, Rosé Pine, Dracula, Solarized Light, GitHub
+  Light)
   and accent colour (or Graphite), the diff theme (Match app theme, GitHub Dark,
   GitHub Light, One Dark, Dracula, Tokyo Night, Catppuccin Mocha,
   Solarized or Monochrome, with a live preview), unified or split diffs and

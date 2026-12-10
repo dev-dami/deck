@@ -13,8 +13,8 @@ verified domain and are not enabled by this LAN setup.
 
 ## 1. Connect from the desktop app or headless CLI
 
-In the Deck desktop app (`desktop-shell`), open **Link Phone** (or Settings →
-Phone) to start the local Wi-Fi relay and daemon, share the current project,
+In the Deck desktop app (`desktop-shell`), open **Settings → Phone → Link a
+phone** to start the local Wi-Fi relay and daemon, share the current project,
 and show the pairing QR.
 
 From the headless CLI in your project directory, run the one-step connect

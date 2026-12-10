@@ -474,8 +474,8 @@ func TestDiscoverBuiltin(t *testing.T) {
 	}
 	require.True(t, foundJQ, "jq builtin skill not found")
 
-	// The deck-config and deck-hooks skills documented Crush's own agent and
-	// were removed with it; Deck's agents bring their own skills.
+	// The legacy deck-config and deck-hooks skills documented an older
+	// single-agent workflow and were removed; Deck's agents bring their own skills.
 	for _, s := range discovered {
 		require.NotContains(t, []string{"deck-config", "deck-hooks"}, s.Name)
 	}

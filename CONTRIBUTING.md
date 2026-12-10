@@ -10,7 +10,7 @@ Thanks for taking the time to help. Deck is small on purpose, and we want it to 
 
 ## Prerequisites
 
-- Go 1.25 or newer, the version in `go.mod`.
+- Go 1.27 or newer, the version in `go.mod`.
 - Git.
 - Optional: the `claude`, `codex`, `opencode`, `agy` and/or `pi` (`pi-acp`) CLIs, if you want to run Deck for real or record live sessions. You do not need them for the normal test suite.
 

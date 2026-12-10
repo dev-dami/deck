@@ -359,4 +359,4 @@ The desktop screenshots in `docs/screenshots/` come from `SHOTS=<dir> npm run sh
 
 ## License
 
-Copyright © 2026 dev-dami. All rights reserved. Third-party license terms are in [LICENSE.crush.md](LICENSE.crush.md).
+Copyright © 2026 dev-dami. All rights reserved. Third-party license terms are in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
