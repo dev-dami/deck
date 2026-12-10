@@ -85,4 +85,23 @@ describe("Timeline turn_end state rendering", () => {
     );
     expect(html).not.toContain("data-turn-end=");
   });
+
+  test("exposes data-message-count on the timeline scroll container", () => {
+    const messages: Message[] = [
+      assistantMsg({ id: "m1", parts: [{ type: "text", text: "One." }] }),
+      assistantMsg({ id: "m2", parts: [{ type: "text", text: "Two." }] }),
+    ];
+    const html = renderToStaticMarkup(
+      createElement(Timeline, {
+        messages,
+        roster,
+        theme: null,
+        more: false,
+        onOlder: async () => {},
+        changes: null,
+        onOpenDiff: () => {},
+      }),
+    );
+    expect(html).toContain('data-message-count="2"');
+  });
 });

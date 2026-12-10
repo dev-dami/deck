@@ -1432,6 +1432,7 @@ export function Timeline({
           <div className="relative min-h-0 flex-1" data-yolo-region="">
             <div
               className="timeline h-full overflow-y-auto"
+              data-message-count={messages.length}
               ref={ref}
               onScroll={(e) => {
                 const near = isNearBottom(e.currentTarget);

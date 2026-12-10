@@ -231,7 +231,7 @@ function Windowed<T>({ items, keyOf, render, scroller, estimate, gap, as = "div"
   );
   if (as === "li") {
     return (
-      <li ref={(el) => void (outer.current = el)} className="virtual list-none">
+      <li ref={(el) => void (outer.current = el)} className="virtual list-none" data-total={n}>
         <ul ref={(el) => void (inner.current = el)} className={className}>
           {rows}
         </ul>
@@ -245,6 +245,7 @@ function Windowed<T>({ items, keyOf, render, scroller, estimate, gap, as = "div"
         inner.current = el;
       }}
       className={className === undefined ? "virtual" : `virtual ${className}`}
+      data-total={n}
     >
       {rows}
     </div>
