@@ -102,7 +102,4 @@ export function Confirm({
   );
 }
 
-// A text field: a recessed well with a hairline, and the accent's ring
-// while it has the focus.
-export const fieldClass =
-  "w-full rounded-[10px] border border-input bg-hover px-3 py-2 text-sm outline-none transition-[border-color,box-shadow] placeholder:text-faint focus:border-primary/50 focus:ring-[3px] focus:ring-ring";
+export { fieldClass } from "./field";

@@ -22,7 +22,7 @@ export const buttonVariants = cva(
       },
       variant: {
         default: "liquid-tint hover:brightness-110",
-        destructive: "liquid-tint bg-destructive text-white hover:brightness-110",
+        destructive: "liquid-tint bg-destructive text-(--destructive-fg) hover:brightness-110",
         "destructive-outline":
           "liquid-clear text-destructive-foreground hover:bg-destructive/12",
         outline:

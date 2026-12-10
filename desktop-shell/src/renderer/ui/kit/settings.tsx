@@ -8,7 +8,7 @@ import { cn } from "../../lib/cn";
 export function Section({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
     <section className="flex flex-col">
-      <h2 className="pb-1.5 font-semibold text-[13px]">{title}</h2>
+      <h2 className="pb-1.5 font-semibold text-sm">{title}</h2>
       <div className={cn("@container border-hairline border-t [&>*+*]:border-hairline [&>*+*]:border-t", className)}>{children}</div>
     </section>
   );
@@ -18,7 +18,7 @@ export function Row({ title, description, control }: { title: ReactNode; descrip
   return (
     <div className="flex min-h-12 flex-col gap-2.5 py-3 @md:flex-row @md:items-center @md:justify-between @md:gap-8" data-slot="settings-row">
       <div className="min-w-0 space-y-0.5">
-        <h3 className="text-[13px]">{title}</h3>
+        <h3 className="text-sm">{title}</h3>
         {description !== undefined && <p className="text-pretty text-muted-foreground text-xs leading-relaxed">{description}</p>}
       </div>
       {control !== undefined && <div className="flex shrink-0 items-center gap-2">{control}</div>}
