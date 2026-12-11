@@ -3735,6 +3735,7 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   grid-template-rows: 1fr;
 }
 .fold-clip {
+  min-width: 0;
   min-height: 0;
 }
 .fold-body[data-fold] > .fold-clip {

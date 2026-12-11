@@ -187,7 +187,7 @@ test("$pi starts a pi lane, and its picker offers the models pi has a key for", 
   await composer(page).press("Enter");
   const lane = page.locator('.lane[data-lane="agent:pi-1"]');
   await expect(lane).toBeVisible();
-  await expect(lane).toContainText("π");
+  await expect(lane.locator('[data-agent-mark="pi"]')).toBeVisible();
   await expect(page.locator('[data-agent="pi-1"].msg').last()).toContainText("look at the limiter");
 
   await lane.click();
