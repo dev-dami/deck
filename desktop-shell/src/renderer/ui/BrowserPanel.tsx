@@ -7,7 +7,7 @@ import { activeTab, browserErrorText, driverLabel, normalizeUrl, tabLabel } from
 import type { DeckClient } from "../client";
 import { cn } from "../lib/cn";
 import { useRoomLive } from "../live";
-import { ArrowLeft, ArrowRight, Globe, Plus, RefreshCw, X } from "./icons";
+import { AgentMark, ArrowLeft, ArrowRight, Globe, Plus, RefreshCw, X } from "./icons";
 import { Button } from "./kit/button";
 import { EmptyState } from "./kit/empty";
 import { Input } from "./kit/field";
@@ -56,10 +56,10 @@ function TabChip({
       ) : (
         <span
           aria-hidden
-          className={cn("w-3 shrink-0 text-center font-mono text-xs leading-none", working && "animate-deck-pulse")}
+          className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-xs leading-none", working && "animate-deck-pulse")}
           style={{ color: agent.hue }}
         >
-          {kindMark(theme, agent.kind) || "●"}
+          <AgentMark kind={agent.kind} active={working} fallback={kindMark(theme, agent.kind) || "●"} className="size-3" />
         </span>
       )}
       <button

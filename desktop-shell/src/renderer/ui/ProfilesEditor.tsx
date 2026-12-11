@@ -16,6 +16,7 @@ import {
   useProfiles,
   validateProfile,
 } from "../profiles";
+import { AgentMark } from "./icons";
 import { Button } from "./kit/button";
 import { Confirm, Dialog } from "./kit/dialog";
 import { Input, Select, Textarea } from "./kit/field";
@@ -43,7 +44,7 @@ const hueOf = (p: Pick<Profile, "kind" | "color">): string => p.color.trim() || 
 function Glyph({ p, theme, className }: { p: Pick<Profile, "kind" | "color">; theme: Theme | null; className?: string }) {
   return (
     <span aria-hidden className={cn("inline-grid w-5 shrink-0 place-items-center font-mono text-sm leading-none", className)} style={{ color: hueOf(p) }}>
-      {kindMark(theme, p.kind) || p.kind.slice(0, 1) || "●"}
+      <AgentMark kind={p.kind} fallback={kindMark(theme, p.kind) || p.kind.slice(0, 1) || "●"} className="size-[1em]" />
     </span>
   );
 }

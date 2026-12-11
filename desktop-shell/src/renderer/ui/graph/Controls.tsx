@@ -6,7 +6,7 @@ import { agentColour } from "../../agents";
 import { type Bounds, type Graph, graphSummary, type View } from "../../graph";
 import { cn } from "../../lib/cn";
 import { HISTORY_KINDS, type HistoryFilter, type HistoryFilterKind, type HistoryGraph } from "../../workHistory";
-import { Check, ChevronDown, FrameCorners, Minus, Plus } from "../icons";
+import { AgentMark, Check, ChevronDown, FrameCorners, Minus, Plus } from "../icons";
 import { Button } from "../kit/button";
 import { Select } from "../kit/field";
 import { MenuItem, MenuSeparator, Popover } from "../kit/menu";
@@ -292,8 +292,8 @@ export function HistoryFilters({
     text: a.name,
     label: (
       <>
-        <span aria-hidden className="font-mono text-(--hue)" style={hueOf(a.name, a.kind)}>
-          {kindMark(theme, a.kind) || "●"}
+        <span aria-hidden className="inline-grid size-3.5 shrink-0 place-items-center font-mono text-(--hue)" style={hueOf(a.name, a.kind)}>
+          <AgentMark kind={a.kind} fallback={kindMark(theme, a.kind) || "●"} className="size-3" />
         </span>
         {agentName(a.name)}
       </>

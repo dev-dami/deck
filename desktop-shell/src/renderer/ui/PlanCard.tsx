@@ -1,5 +1,5 @@
 import { Check, MessageCircleQuestion, Pencil } from "./icons";
-import { type CSSProperties, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useState } from "react";
 import type { Plan } from "../plans";
 import { usePrefs } from "../prefs";
 import { Button } from "./kit/button";
@@ -35,7 +35,7 @@ export function PlanCard({
   agent: string;
   colour: string;
   // The room's corner index: the agent's glyph and the room's short id.
-  index: string;
+  index: ReactNode;
   actions: PlanActions | null;
 }) {
   const prefs = usePrefs();

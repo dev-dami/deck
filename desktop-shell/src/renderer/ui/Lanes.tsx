@@ -1,7 +1,7 @@
 import type { Theme } from "@web/protocol";
 import { agentName, atName } from "../agentName";
 import { kindMark } from "@web/theme";
-import { CircleAlert, CornerDownRight, GitBranch, Lock, Square } from "./icons";
+import { AgentMark, CircleAlert, CornerDownRight, GitBranch, Lock, Square } from "./icons";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { agentColour } from "../agents";
 import { tintOf } from "../teamGate";
@@ -121,7 +121,7 @@ function SubChip({
             className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-2xs leading-none", !running && "opacity-40")}
             style={{ color: colour }}
           >
-            {kindMark(theme, lane.agentKind) || "●"}
+            <AgentMark kind={lane.agentKind} active={running} fallback={kindMark(theme, lane.agentKind) || "●"} className="size-3" />
           </span>
           <span className={cn("lane-name truncate font-mono text-2xs", running ? "text-foreground" : "text-muted-foreground")}>{short}</span>
           {running ? (
@@ -238,7 +238,7 @@ function AgentChip({
             className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-2xs leading-none", !running && (lane.status === "exited" ? "opacity-30" : "opacity-55"))}
             style={{ color: colour }}
           >
-            {kindMark(theme, lane.agentKind) || "●"}
+            <AgentMark kind={lane.agentKind} active={running} fallback={kindMark(theme, lane.agentKind) || "●"} className="size-3" />
           </span>
           <span className={cn("lane-name truncate font-mono text-2xs", running ? "text-foreground" : lane.status === "exited" ? "text-faint" : "text-foreground/80")}>
             {agentName(lane.name)}

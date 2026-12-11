@@ -2,7 +2,7 @@ import type { Session, Theme } from "@web/protocol";
 import { sessionTitle } from "@web/state";
 import { kindColour, kindMark } from "@web/theme";
 import { relativeTime } from "@web/time";
-import { Archive, ArchiveRestore, Folder, Trash2, CornerDownRight } from "./icons";
+import { AgentMark, Archive, ArchiveRestore, Folder, Trash2, CornerDownRight } from "./icons";
 import { memo, useRef, useState } from "react";
 import type { ArchiveOffer, ThreadChoice } from "../../shared/bridge";
 import type { RoomState, RoomStatus } from "../attention";
@@ -37,7 +37,7 @@ function RowIndex({ kinds, theme, live }: { kinds: string[]; theme: Theme | null
     >
       {kinds.slice(0, 3).map((k) => (
         <span key={k} className="grid size-3.5 place-items-center" style={{ color: kindColour(k) }} title={k}>
-          {kindMark(theme, k) || k.slice(0, 1)}
+          <AgentMark kind={k} active={live} fallback={kindMark(theme, k) || k.slice(0, 1)} className="size-3" />
         </span>
       ))}
     </span>

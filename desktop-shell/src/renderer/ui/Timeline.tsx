@@ -4,6 +4,7 @@ import { kindMark } from "@web/theme";
 import { type Chunk, groupParts, isNearBottom, type TurnEnd, turnEndBadge } from "@web/transcript";
 import { toMillis } from "@web/time";
 import {
+  AgentMark as AgentMarkIcon,
   ArrowDown,
   Brain,
   Check,
@@ -510,10 +511,8 @@ function BriefMessage({ m, b, roster, theme, actions }: { m: Message; b: Brief; 
         <header className="brief-head flex min-w-0 items-center gap-1.5 text-xs">
           <CornerDownRight aria-hidden className="size-3.5 shrink-0 text-faint" />
           <span className="shrink-0 text-faint">From</span>
-          <span className="brief-from inline-flex min-w-0 shrink-0 items-baseline gap-1 font-medium text-(--hue)">
-            <span aria-hidden className="font-mono">
-              {kindMark(theme, kind) || "●"}
-            </span>
+          <span className="brief-from inline-flex min-w-0 shrink-0 items-center gap-1 font-medium text-(--hue)">
+            <AgentMarkIcon kind={kind} fallback={kindMark(theme, kind) || "●"} className="size-3 shrink-0" />
             {b.from}
           </span>
           {title !== "" && (
@@ -553,7 +552,7 @@ function BriefMessage({ m, b, roster, theme, actions }: { m: Message; b: Brief; 
 
 // The agent's glyph in a subtle tinted emblem. While the agent works, the
 // glyph's brightness steps.
-function AgentMark({ mark, working }: { mark: string; working: boolean }) {
+function AgentMark({ kind, mark, working }: { kind: string; mark: string; working: boolean }) {
   return (
     <span
       aria-hidden
@@ -562,7 +561,7 @@ function AgentMark({ mark, working }: { mark: string; working: boolean }) {
         working && "animate-deck-pulse",
       )}
     >
-      {mark}
+      <AgentMarkIcon kind={kind} active={working} fallback={mark} className="size-3.5" />
     </span>
   );
 }
@@ -784,7 +783,19 @@ function AgentTurn({
     return plan !== null && c === planChunk ? (
       <div key={key} className="flex flex-col gap-3">
         {plan.before !== "" && <Markdown text={plan.before} />}
-        <PlanCard id={planMid} plan={plan} agent={agent} colour={colour} index={`${mark} ${shortId(m.session_id)}`} actions={last ? actions : null} />
+        <PlanCard
+          id={planMid}
+          plan={plan}
+          agent={agent}
+          colour={colour}
+          index={
+            <span className="inline-flex items-center gap-1">
+              <AgentMarkIcon kind={kind} fallback={mark} className="size-3 shrink-0" />
+              <span>{shortId(m.session_id)}</span>
+            </span>
+          }
+          actions={last ? actions : null}
+        />
         {plan.after !== "" && <Markdown text={plan.after} />}
       </div>
     ) : (
@@ -814,7 +825,7 @@ function AgentTurn({
           as prose on the sheet. */}
       <header className="msg-head flex h-6 items-center gap-2">
         <span className="msg-index inline-flex min-w-0 items-center gap-2">
-          <AgentMark mark={mark} working={running} />
+          <AgentMark kind={kind} mark={mark} working={running} />
           <span className="msg-who truncate font-semibold text-(--hue) text-sm">{agentName(agent)}</span>
           <AgentRole role={agentRole(agent, roster)} className="text-xs" />
         </span>
@@ -953,8 +964,8 @@ function SubTurn({
         {running ? (
           <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin text-(--hue)" weight="bold" />
         ) : (
-          <span aria-hidden className={cn("w-3.5 shrink-0 text-center font-mono text-(--hue) text-xs", "opacity-60")}>
-            {mark}
+          <span aria-hidden className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-(--hue) text-xs", "opacity-60")}>
+            <AgentMarkIcon kind={kind} fallback={mark} className="size-3" />
           </span>
         )}
         <span className="sub-who shrink-0 font-medium font-mono text-(--hue) text-sm">{agentName(name)}</span>
@@ -1062,10 +1073,8 @@ function AskRow({ m, ask, roster, theme }: { m: Message; ask: FileAsk; roster: A
   const Who = ({ name }: { name: string }) => {
     const kind = agentKind(name, roster);
     return (
-      <span className="inline-flex items-baseline gap-0.5 font-medium text-(--hue)" style={hue(agentColour(name, kind, tintOf(agentTint(name, roster), prefs.team)))}>
-        <span aria-hidden className="font-mono text-2xs">
-          {kindMark(theme, kind) || "●"}
-        </span>
+      <span className="inline-flex items-center gap-1 font-medium text-(--hue)" style={hue(agentColour(name, kind, tintOf(agentTint(name, roster), prefs.team)))}>
+        <AgentMarkIcon kind={kind} fallback={kindMark(theme, kind) || "●"} className="size-3 shrink-0" />
         {atName(name)}
       </span>
     );
@@ -1190,10 +1199,8 @@ export function HandoffCard({ from, h, roster, theme }: { from: string; h: Hando
         {h.to.map((name) => {
           const kind = agentKind(name, roster);
           return (
-            <span key={name} className="inline-flex min-w-0 max-w-full items-baseline gap-1 font-medium" style={{ color: agentColour(name, kind, tintOf(agentTint(name, roster), prefs.team)) }}>
-              <span aria-hidden className="shrink-0">
-                {kindMark(theme, kind) || "●"}
-              </span>
+            <span key={name} className="inline-flex min-w-0 max-w-full items-center gap-1 font-medium" style={{ color: agentColour(name, kind, tintOf(agentTint(name, roster), prefs.team)) }}>
+              <AgentMarkIcon kind={kind} fallback={kindMark(theme, kind) || "●"} className="size-3 shrink-0" />
               <span className="truncate">{agentName(name)}</span>
             </span>
           );
@@ -1245,10 +1252,8 @@ function EmptyRoom({ roster, theme }: { roster: AgentLine[]; theme: Theme | null
       {roster.length > 0 && (
         <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
           {roster.map((l) => (
-            <span key={l.id} className="inline-flex items-baseline gap-1.5" style={hue(agentColour(l.id, l.kind, tintOf(l.color)))}>
-              <span aria-hidden className="font-mono text-(--hue) text-(length:--text-code)">
-                {kindMark(theme, l.kind) || "●"}
-              </span>
+            <span key={l.id} className="inline-flex items-center gap-1.5" style={hue(agentColour(l.id, l.kind, tintOf(l.color)))}>
+              <AgentMarkIcon kind={l.kind} fallback={kindMark(theme, l.kind) || "●"} className="size-3.5 shrink-0 text-(--hue)" />
               <span className="text-(--hue)">{agentName(l.name)}</span>
               <AgentRole role={l.role ?? ""} className="text-xs" />
             </span>

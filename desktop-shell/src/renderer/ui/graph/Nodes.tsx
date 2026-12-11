@@ -8,7 +8,7 @@ import { type LaneStatus, subName, subParent } from "../../lanes";
 import { cn } from "../../lib/cn";
 import { AgentRole } from "../AgentRole";
 import { shortRef, TREE_STATE_LABEL } from "../../worktrees";
-import { Check, GitBranch, Minus, Package, X } from "../icons";
+import { AgentMark, Check, GitBranch, Minus, Package, X } from "../icons";
 
 // The Work Graph's nodes: flat, precise cards over the edges, as a
 // debugger's graph draws them. One plane each (the surface and a hairline),
@@ -47,8 +47,8 @@ export function StatusDot({ status, live = true, className }: { status: LaneStat
 // The agent's glyph in its hue.
 export function Glyph({ kind, theme, className }: { kind: string; theme: Theme | null; className?: string }) {
   return (
-    <span aria-hidden className={cn("w-3.5 shrink-0 text-center font-mono text-xs text-(--hue)", className)}>
-      {kindMark(theme, kind) || "●"}
+    <span aria-hidden className={cn("inline-grid size-3.5 shrink-0 place-items-center font-mono text-xs text-(--hue)", className)}>
+      <AgentMark kind={kind} fallback={kindMark(theme, kind) || "●"} className="size-3" />
     </span>
   );
 }
