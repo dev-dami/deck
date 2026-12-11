@@ -2261,6 +2261,10 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
    not the pane itself: a backdrop filter holds fixed descendants (its
    dialogs) and nested glass (its menus) to the element that carries it.
    The pane has a z-index there, so the layer stays inside it. */
+.split[data-overlay] > .pane-float {
+  border-radius: var(--panel-radius);
+  box-shadow: 0 10px 32px rgb(0 0 0 / 24%), 0 0 0 1px var(--hairline);
+}
 .stack[data-float] {
   background-color: transparent;
   --tw-shadow: 0 0 #0000;
@@ -3470,9 +3474,7 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
 }
 @keyframes lead-swap {
   from {
-    opacity: 0;
-    translate: 0 60%;
-    filter: blur(2px);
+    translate: 0 2px;
   }
 }
 :root:not([data-material="glass"]) .lead-pop {

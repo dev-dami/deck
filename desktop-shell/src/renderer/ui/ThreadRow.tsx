@@ -31,7 +31,7 @@ function RowIndex({ kinds, theme, live }: { kinds: string[]; theme: Theme | null
     // It gives way to the row's hover actions, which sit over its end.
     <span
       className={cn(
-        "kind-stack inline-flex shrink-0 items-center font-mono text-2xs transition-opacity group-focus-within/sidebar-row:opacity-0 group-hover/sidebar-row:opacity-0",
+        "kind-stack inline-flex shrink-0 items-center font-mono text-2xs group-focus-within/sidebar-row:hidden group-hover/sidebar-row:hidden",
         !live && "opacity-50",
       )}
     >
@@ -62,7 +62,7 @@ export function Mark({ state, label }: { state: Exclude<RoomState, "idle"> | nul
       {st !== null && (
         <span className="grid place-items-center" data-status={state} title={label || st.label}>
           <span aria-hidden className={cn("size-1.5 rounded-full", st.dot)} />
-          <span role="status" className="sr-only">
+          <span className="sr-only">
             {st.label}
           </span>
         </span>
@@ -339,6 +339,7 @@ export const ThreadRow = memo(function ThreadRow({
       data-nav="row"
       data-depth={depth}
       aria-label={sessionTitle(s)}
+      title={[sessionTitle(s), label || (state && STATUS[state].label), branch, ...kinds].filter(Boolean).join(" · ")}
       aria-current={active ? "page" : undefined}
       aria-description={[depth > 0 && "Sub-thread", unread && "Unread", state && STATUS[state].label, label].filter(Boolean).join(", ") || undefined}
       className="absolute inset-0 z-10 cursor-pointer rounded-(--row-radius) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"

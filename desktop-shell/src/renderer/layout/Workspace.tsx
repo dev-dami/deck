@@ -192,6 +192,9 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
 
   return (
     <div ref={measure} className={cn("split relative flex min-h-0 min-w-0 flex-1", row ? "flex-row" : "flex-col")} data-split={node.dir} data-overlay={overlay ? "" : undefined}>
+      {overlay && withRoom !== undefined && (
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-black/25 backdrop-blur-xs" style={{ top: HEADER }} />
+      )}
       {node.children.map((c, i) => {
         const prev = idx.filter((j) => j < i).pop();
         const floating = overlay && i !== primary && shown[i] === true;
