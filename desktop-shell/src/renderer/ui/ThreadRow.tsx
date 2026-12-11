@@ -144,7 +144,7 @@ export const ThreadRow = memo(function ThreadRow({
   const [confirm, setConfirm] = useState(false);
   const focusConfirm = useRef(false);
   const confirmButton = useRef<HTMLButtonElement>(null);
-  const surfaceRef = useRef<HTMLDivElement>(null);
+  const surfaceRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!confirm || !focusConfirm.current) return;
     focusConfirm.current = false;
@@ -200,7 +200,7 @@ export const ThreadRow = memo(function ThreadRow({
         }
       }}
       onBlur={() => setRenaming(false)}
-      className="-ml-1 h-6 min-w-0 flex-1 rounded-md border border-input bg-card px-1 text-sm text-foreground outline-none focus:border-primary/50 focus:ring-[3px] focus:ring-ring"
+      className="relative z-20 -ml-1 h-6 min-w-0 flex-1 rounded-md border border-input bg-card px-1 text-sm text-foreground outline-none focus:border-primary/50 focus:ring-[3px] focus:ring-ring"
     />
   ) : (
     <span
@@ -239,7 +239,7 @@ export const ThreadRow = memo(function ThreadRow({
       </span>
       <span
         className={cn(
-          "pointer-events-none absolute inset-y-0 right-0 flex items-center gap-px opacity-0 transition-opacity group-focus-within/sidebar-row:pointer-events-auto group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:pointer-events-auto group-hover/sidebar-row:opacity-100",
+          "pointer-events-none absolute inset-y-0 right-0 z-20 flex items-center gap-px opacity-0 transition-opacity group-focus-within/sidebar-row:pointer-events-auto group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:pointer-events-auto group-hover/sidebar-row:opacity-100",
           confirm && "pointer-events-auto opacity-100",
         )}
       >
@@ -331,21 +331,31 @@ export const ThreadRow = memo(function ThreadRow({
       {branch}
     </span>
   );
+  // Keep the open target separate from rename, archive and delete controls.
+  const openButton = (
+    <button
+      ref={surfaceRef}
+      type="button"
+      data-nav="row"
+      data-depth={depth}
+      aria-label={sessionTitle(s)}
+      aria-current={active ? "page" : undefined}
+      aria-description={[depth > 0 && "Sub-thread", unread && "Unread", state && STATUS[state].label, label].filter(Boolean).join(", ") || undefined}
+      className="absolute inset-0 z-10 cursor-pointer rounded-(--row-radius) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      onClick={onOpen}
+      onDoubleClick={() => setRenaming(true)}
+      onKeyDown={(e) => {
+        if (e.key === "F2") {
+          e.preventDefault();
+          setRenaming(true);
+        } else if (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey))) {
+          e.preventDefault();
+          askDelete();
+        }
+      }}
+    />
+  );
   const common = {
-    ref: surfaceRef,
-    role: "button" as const,
-    tabIndex: 0,
-    "aria-label": sessionTitle(s),
-    "aria-current": active ? ("page" as const) : undefined,
-    "aria-description": depth > 0 ? "Sub-thread" : undefined,
-    // The sidebar's arrow keys walk these (Sidebar.tsx).
-    "data-nav": "row",
-    "data-depth": depth,
-    onClick: onOpen,
-    onDoubleClick: (e: React.MouseEvent) => {
-      if ((e.target as HTMLElement).closest("button, input")) return;
-      setRenaming(true);
-    },
     onContextMenu: (e: React.MouseEvent) => {
       if ((e.target as HTMLElement).closest("input")) return;
       e.preventDefault();
@@ -357,27 +367,13 @@ export const ThreadRow = memo(function ThreadRow({
     onBlur: (e: React.FocusEvent<HTMLDivElement>) => {
       if (confirm && !e.currentTarget.contains(e.relatedTarget as Node | null)) setConfirm(false);
     },
-    // Enter or Space opens it, F2 renames it, Delete (⌘/Ctrl+Backspace on
-    // a Mac keyboard) asks to delete it.
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.target !== e.currentTarget) return;
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        onOpen();
-      } else if (e.key === "F2") {
-        e.preventDefault();
-        setRenaming(true);
-      } else if (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey))) {
-        e.preventDefault();
-        askDelete();
-      }
-    },
   };
   if (variant === "compact") {
     return (
       <li ref={li} className={cn("session list-none", active && "open")} data-session={s.id} data-sub={depth > 0 || undefined} data-arrive={arrival(`row:${s.id}`)} style={indent}>
         {guides}
         <div {...common} className={cn(surface, "flex min-h-7.5 flex-col justify-center py-0.75 pr-2 pl-1.5")}>
+          {openButton}
           <div className="flex h-6 min-w-0 items-center gap-1.5">
             {mark}
             {title}
@@ -404,6 +400,7 @@ export const ThreadRow = memo(function ThreadRow({
     <li ref={li} className={cn("session list-none", active && "open")} data-session={s.id} data-sub={depth > 0 || undefined} data-arrive={arrival(`row:${s.id}`)} style={indent}>
       {guides}
       <div {...common} className={surface}>
+        {openButton}
         <div className={cn("relative flex gap-1.5 py-2 pr-2 pl-2.5", hideProject ? "min-h-[3.5rem]" : "min-h-[4.5rem]")}>
           <span className="flex h-5 shrink-0 items-center">{mark}</span>
           <div className="flex min-w-0 flex-1 flex-col">
