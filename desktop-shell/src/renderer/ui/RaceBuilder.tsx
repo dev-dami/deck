@@ -21,7 +21,7 @@ import {
 import { AgentPicker, type Pick, type PickerSource } from "./AgentPicker";
 import { Flag, Plus, X } from "./icons";
 import { Button } from "./kit/button";
-import { fieldClass } from "./kit/dialog";
+import { Textarea } from "./kit/field";
 import { Popover } from "./kit/menu";
 import { Switch } from "./kit/switch";
 
@@ -86,7 +86,7 @@ function EntrantChip({
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
           >
-            <span aria-hidden className="font-mono text-[11px] leading-none" style={{ color: colour }}>
+            <span aria-hidden className="font-mono text-2xs leading-none" style={{ color: colour }}>
               {kindMark(theme, e.kind) || "●"}
             </span>
             <span className="truncate font-medium font-mono text-foreground">{name}</span>
@@ -171,7 +171,7 @@ export function RaceBuilder({
     <section className={cn("race-builder flex flex-col gap-2.5 p-3", className)} aria-label="Race builder">
       <div className="flex items-center gap-2">
         <Flag aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-        <h3 className="font-medium text-[13px] text-foreground">Race</h3>
+        <h3 className="font-medium text-sm text-foreground">Race</h3>
         <span className="race-summary min-w-0 truncate text-faint text-xs">{raceSummary(d)}</span>
         {onClose !== undefined && (
           <button
@@ -184,14 +184,14 @@ export function RaceBuilder({
           </button>
         )}
       </div>
-      <textarea
+      <Textarea
         aria-label="Race task"
         placeholder="What should they all do?"
         rows={2}
         value={d.brief}
         // A bare /race has no task yet: the builder starts there.
         autoFocus={brief === "" && onClose !== undefined}
-        className={cn(fieldClass, "resize-none text-xs")}
+        className="min-h-0 resize-none text-xs"
         onChange={(e) => setD({ ...d, brief: e.target.value })}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {

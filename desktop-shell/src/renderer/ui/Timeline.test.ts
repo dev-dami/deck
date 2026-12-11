@@ -2,7 +2,8 @@ import type { AgentLine, Message } from "@web/protocol";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
-import { MessageView, Timeline } from "./Timeline";
+import { ChangedFilesCard, MessageView, Timeline } from "./Timeline";
+import { Markdown } from "./Markdown";
 
 const roster: AgentLine[] = [{ id: "claude", name: "claude", kind: "claude", role: "Lead", busy: false }];
 
@@ -105,5 +106,73 @@ describe("Timeline container metadata", () => {
       }),
     );
     expect(html).toContain('data-message-count="2"');
+  });
+
+  test("ChangedFilesCard uses kit Card primitive and MessageView avoids arbitrary text sizes", () => {
+    const cardHtml = renderToStaticMarkup(
+      createElement(ChangedFilesCard, {
+        files: [{ path: "src/app.ts", added: 4, removed: 1, diff: "@@ -1 +1 @@\n-a\n+b\n" }],
+        onOpen: () => {},
+      }),
+    );
+    expect(cardHtml).toContain('data-slot="card"');
+    expect(cardHtml).toContain("changed-files");
+    expect(cardHtml).toContain("card");
+    expect(cardHtml).toContain("rounded-(--radius-card)");
+
+    const msgHtml = renderToStaticMarkup(createElement(MessageView, { m: assistantMsg(), roster, theme: null }));
+    expect(msgHtml).not.toContain("text-[13px]");
+    expect(msgHtml).not.toContain("text-[12.5px]");
+    expect(msgHtml).not.toContain("text-[12px]");
+    expect(msgHtml).not.toMatch(/(?:^|[\s"])text-code(?:[\s"]|$)/);
+
+    const toolHtml = renderToStaticMarkup(
+      createElement(MessageView, {
+        m: assistantMsg({
+          finished: false,
+          parts: [{ type: "tool_call", id: "c1", name: "bash", summary: "go test ./..." }],
+        }),
+        roster,
+        theme: null,
+      }),
+    );
+    expect(toolHtml).toContain("text-(length:--text-code)");
+    expect(toolHtml).not.toMatch(/(?:^|[\s"])text-code(?:[\s"]|$)/);
+  });
+
+  test("Wave 4: fenced code blocks render a compact framed header strip with lang and Copy", () => {
+    const html = renderToStaticMarkup(createElement(Markdown, { text: "```go\nl.fail(addr)\n```" }));
+    expect(html).toContain("md-code");
+    expect(html).toContain("md-code-head");
+    expect(html).toContain("rounded-(--radius-card)");
+    expect(html).toContain(">go<");
+    expect(html).toContain('aria-label="Copy code"');
+    expect(html).toContain(">Copy<");
+  });
+
+  test("Wave 4: WorkFold renders as a tactile pill and AgentMark has a subtle glyph badge", () => {
+    const messages: Message[] = [
+      assistantMsg({
+        id: "m1",
+        parts: [
+          { type: "tool_call", id: "c1", name: "bash", summary: "go test" },
+          { type: "tool_result", tool_call_id: "c1", name: "bash", output: "ok" },
+          { type: "text", text: "Done fixing the limiter." },
+        ],
+      }),
+    ];
+    const html = renderToStaticMarkup(
+      createElement(Timeline, {
+        messages,
+        roster,
+        theme: null,
+        more: false,
+        onOlder: async () => {},
+        changes: null,
+        onOpenDiff: () => {},
+      }),
+    );
+    expect(html).toMatch(/class="[^"]*worked[^"]*rounded-full[^"]*border-hairline/);
+    expect(html).toMatch(/class="[^"]*msg-mark[^"]*rounded-\(--control-radius\)/);
   });
 });

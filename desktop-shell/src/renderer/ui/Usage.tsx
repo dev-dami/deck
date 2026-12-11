@@ -6,9 +6,10 @@ import { cn } from "../lib/cn";
 import type { ProjectApi, Usage, UsageDay } from "../project";
 import { formatDuration } from "../work";
 import { Button } from "./kit/button";
+import { Card as SurfaceCard } from "./kit/card";
 import { EmptyPlate } from "./kit/plate";
 import { PLATES } from "../plates";
-import { segmentItem, segmentTrack } from "./kit/segmented";
+import { Segmented } from "./kit/segmented";
 import { AgentGlyph } from "./Welcome";
 import { Analytics, HISTORY_DAYS } from "./Analytics";
 import { CheckLimitsButton } from "./Limits";
@@ -87,16 +88,16 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className={cn("flex min-w-0 flex-col gap-4", className)}>
+    <SurfaceCard as="section" aria-label={title} className={cn("flex flex-col gap-4 p-5", className)}>
       <header className="flex items-end gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="font-semibold text-[13px]">{title}</h2>
+          <h2 className="font-semibold text-sm">{title}</h2>
           {sub !== undefined && <p className="text-2xs text-faint">{sub}</p>}
         </div>
         {action}
       </header>
       <div className="flex-1">{children}</div>
-    </section>
+    </SurfaceCard>
   );
 }
 
@@ -186,7 +187,7 @@ function DailyBars({ days }: { days: UsageDay[] }) {
           ))}
           {h !== undefined && hover !== null && (
             <div
-              className="material pointer-events-none absolute bottom-full z-10 mb-2 w-max -translate-x-1/2 rounded-[10px] px-3 py-2 text-xs"
+              className="material pointer-events-none absolute bottom-full z-10 mb-2 w-max -translate-x-1/2 rounded-(--radius-control) px-3 py-2 text-xs"
               style={{ left: `clamp(4.5rem, ${((hover + 0.5) / days.length) * 100}%, calc(100% - 4.5rem))` }}
               role="status"
             >
@@ -322,7 +323,7 @@ function Meter({ pct }: { pct: number }) {
 
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-2 text-[13px]">
+    <div className="flex items-baseline justify-between gap-4 py-2 text-sm">
       <span className="text-muted-foreground">{label}</span>
       <span className="text-right tabular-nums">{value}</span>
     </div>
@@ -379,22 +380,23 @@ export function UsagePage({
       <BarChart3 className="size-4 text-muted-foreground" />
       <h1 className="title font-semibold">Usage</h1>
       <span className="hidden text-faint text-xs sm:inline">Kept on this computer</span>
-      <div className={cn(segmentTrack(), "ml-3")} role="radiogroup" aria-label="View">
-        {VIEWS.map((v) => (
-          <button key={v.id} type="button" role="radio" aria-checked={view === v.id} onClick={() => pickView(v.id)} className={segmentItem({ on: view === v.id })}>
-            {v.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        equal={false}
+        label="View"
+        value={view}
+        onChange={pickView}
+        className="ml-3"
+        options={VIEWS.map((v) => ({ value: v.id, label: v.label }))}
+      />
       <div className="ml-auto flex items-center gap-1.5">
         {view === "overview" && (
-          <div className={segmentTrack()} role="radiogroup" aria-label="Range">
-            {RANGES.map((r) => (
-              <button key={r.days} type="button" role="radio" aria-checked={days === r.days} onClick={() => setDays(r.days)} className={segmentItem({ on: days === r.days })}>
-                {r.label}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            equal={false}
+            label="Range"
+            value={String(days)}
+            onChange={(v) => setDays(Number(v))}
+            options={RANGES.map((r) => ({ value: String(r.days), label: r.label }))}
+          />
         )}
         {view === "analytics" && project !== undefined && <CheckLimitsButton api={project} onDone={limitsDone} />}
         <Button variant="ghost-muted" size="icon-sm" aria-label="Refresh" title="Refresh" onClick={() => void load()}>
@@ -501,7 +503,7 @@ export function UsagePage({
         >
           {table ? <DailyTable days={data.days} /> : <DailyBars days={data.days} />}
         </Card>
-        <div className="grid gap-10 lg:grid-cols-2 lg:gap-12">
+        <div className="grid gap-6 lg:grid-cols-2">
           <Card title="By agent" sub="Share of the tokens">
             <div className="flex flex-col gap-4">
               {data.kinds.length === 0 && <p className="text-muted-foreground text-sm">No agents in this range.</p>}
@@ -511,7 +513,7 @@ export function UsagePage({
                   <div key={k.kind} className="flex items-center gap-3">
                     <AgentGlyph kind={k.kind} mark={kindMark(theme, k.kind)} className="text-[15px]" />
                     <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-                      <div className="flex items-baseline gap-2 text-[13px]">
+                      <div className="flex items-baseline gap-2 text-sm">
                         <span className="font-medium">{k.kind}</span>
                         <span className="text-faint text-xs tabular-nums">{Math.round((t / allKinds) * 100)}%</span>
                         <span className="ml-auto text-muted-foreground text-xs tabular-nums">
@@ -532,7 +534,7 @@ export function UsagePage({
               <div className="flex flex-col gap-4">
                 {data.limits.map((l) => (
                   <div key={`${l.agentKind}/${l.windowId}`} className="flex flex-col gap-1.5">
-                    <div className="flex items-baseline gap-2 text-[13px]">
+                    <div className="flex items-baseline gap-2 text-sm">
                       <span className="flex-1">
                         <span className="font-medium">{l.agentKind}</span> <span className="text-muted-foreground">· {l.label || l.kind}</span>
                       </span>
@@ -551,7 +553,7 @@ export function UsagePage({
           </Card>
         </div>
         <Card title="Models">
-          <table className="w-full text-[13px] tabular-nums">
+          <table className="w-full text-sm tabular-nums">
             <thead>
               <tr className="text-left">
                 <th className={th}>Model</th>
@@ -588,7 +590,7 @@ export function UsagePage({
                 <li key={x.sessionId}>
                   <button
                     type="button"
-                    className="flex w-full cursor-pointer items-center gap-3 rounded-[10px] px-2 py-2 text-left text-[13px] outline-none transition-colors hover:bg-hover focus-visible:bg-selected disabled:cursor-default"
+                    className="flex w-full cursor-pointer items-center gap-3 rounded-(--radius-control) px-2 py-2 text-left text-sm outline-none transition-colors hover:bg-hover focus-visible:bg-selected disabled:cursor-default"
                     disabled={x.title === ""}
                     onClick={() => onOpenThread(x.sessionId)}
                   >
@@ -607,7 +609,7 @@ export function UsagePage({
             </ul>
           </Card>
         )}
-        <div className="grid gap-10 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-12">
+        <div className="grid gap-6 lg:grid-cols-[auto_minmax(0,1fr)]">
           <Card title="Activity" sub="Turns per day, the last 20 weeks">
             <div className="flex flex-col gap-3">
               <Heat heat={data.heat} />
@@ -622,7 +624,7 @@ export function UsagePage({
         </div>
         {h !== null && (
           <>
-            <div className="grid gap-10 lg:grid-cols-2 lg:gap-12">
+            <div className="grid gap-6 lg:grid-cols-2">
               <Card title="How you work">
                 <div className="-mt-2 divide-y divide-hairline">
                   <Stat label="Active days" value={`${h.activeDays} · longest streak ${h.streak}`} />
@@ -663,7 +665,7 @@ export function UsagePage({
     <div className="usage flex min-h-0 flex-1 flex-col" data-usage="">
       {header}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-12 px-8 pt-4 pb-14">{body}</div>
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-8 pt-4 pb-14">{body}</div>
       </div>
     </div>
   );

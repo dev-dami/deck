@@ -153,7 +153,7 @@ export function FileDetail({
 export function EditDiff({ edit, path, onClose }: { edit: { agent: string; diff: string; at: number }; path: string; onClose: () => void }) {
   return createPortal(
     <Dialog title={`${edit.agent} edited ${path.slice(path.lastIndexOf("/") + 1)}`} description={`${path}${edit.at > 0 ? ` · ${clock(edit.at)}` : ""}`} onClose={onClose} className="w-[min(90vw,760px)]">
-      <div className="max-h-[60vh] overflow-auto rounded-md border border-hairline font-mono text-code">
+      <div className="max-h-[60vh] overflow-auto rounded-(--radius-control) border border-hairline font-mono text-(length:--text-code)">
         <DiffView diff={edit.diff} />
       </div>
     </Dialog>,

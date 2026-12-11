@@ -7,7 +7,7 @@ import { cn } from "../../lib/cn";
 // from growing past it, and gives code and tables a scroll of their own.
 // Every card in the app takes CARD or this component, so the guarantee is
 // one rule, checked by test/e2e/overflow.spec.ts.
-export const CARD = "card rounded-xl bg-surface-1 ring-1 ring-hairline";
+export const CARD = "card rounded-(--radius-card) bg-surface-1 ring-1 ring-hairline";
 
 type CardProps<T extends ElementType> = { as?: T } & ComponentProps<T>;
 

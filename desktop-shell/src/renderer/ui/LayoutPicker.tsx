@@ -25,7 +25,7 @@ export function LayoutPicker({ p }: { p: Prefs }) {
   ];
   return (
     <>
-      <div className="flex flex-col gap-3 py-3 @md:flex-row @md:gap-6">
+      <div className="flex flex-col gap-3 px-4 py-3.5 @md:flex-row @md:gap-6">
         <Group label="Sidebar" hint="Or drag its edge across the window. The top bar lists the threads as tabs.">
           {sides.map((s) => (
             <Diagram key={s.id} label={s.label} on={p.sidebarSide === s.id} onClick={() => setPrefs({ sidebarSide: s.id })}>
@@ -114,10 +114,10 @@ function Group({ label, hint, children }: { label: string; hint: string; childre
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div>
-        <h3 className="text-[13px]">{label}</h3>
+        <h3 className="font-medium text-foreground text-sm">{label}</h3>
         <p className="text-2xs text-faint">{hint}</p>
       </div>
-      <div className="flex gap-2" role="radiogroup" aria-label={label}>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
         {children}
       </div>
     </div>

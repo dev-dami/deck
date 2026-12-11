@@ -44,9 +44,9 @@ function RowIndex({ kinds, theme, live }: { kinds: string[]; theme: Theme | null
   );
 }
 
-// A row's action on hover: a bare glyph that brightens.
+// A row's action on hover: a tidy control that brightens.
 const rowAction =
-  "grid size-6 cursor-pointer place-items-center rounded-md text-faint outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+  "grid size-6 cursor-pointer place-items-center rounded-(--radius-control) text-faint outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 // The row's leading mark: its state's dot. A row at rest keeps the space,
 // so every title lines up.
@@ -159,9 +159,9 @@ export const ThreadRow = memo(function ThreadRow({
   ) : (
     <span
       className={cn(
-        "session-title min-w-0 flex-1 truncate text-[13px]",
-        unread && !active ? "font-medium" : "font-normal",
-        active || unread ? "text-foreground" : recede ? "text-foreground/75 group-hover/sidebar-row:text-foreground" : "text-foreground/90",
+        "session-title min-w-0 flex-1 truncate text-sm",
+        active ? "font-semibold" : unread ? "font-medium" : "font-normal",
+        active || unread ? "text-foreground" : recede ? "text-foreground/78 group-hover/sidebar-row:text-foreground" : "text-foreground/92",
       )}
     >
       {depth > 0 && <CornerDownRight aria-label="Sub-thread" className="-mt-0.5 mr-1 inline size-3 text-faint" />}
@@ -287,8 +287,8 @@ export const ThreadRow = memo(function ThreadRow({
   if (variant === "compact") {
     return (
       <li ref={li} className={cn("session list-none", active && "open")} data-session={s.id} data-sub={depth > 0 || undefined} data-arrive={arrival(`row:${s.id}`)} style={indent}>
-        <div {...common} className={cn(surface, "flex min-h-7.5 flex-col justify-center py-0.75 pr-2 pl-1.5")}>
-          <div className="flex h-6 min-w-0 items-center gap-1.5">
+        <div {...common} className={cn(surface, "flex min-h-8.5 flex-col justify-center py-1.5 pr-2 pl-2.5")}>
+          <div className="flex h-5 min-w-0 items-center gap-1.5">
             {mark}
             {title}
             {branchTag}
@@ -298,7 +298,8 @@ export const ThreadRow = memo(function ThreadRow({
           {label !== "" && (
             <span
               className={cn(
-                "status-label -mt-1 truncate pb-0.5 pl-4.5 text-2xs text-faint",
+                "status-label mt-0.5 truncate pl-4.5 text-2xs leading-snug",
+                state === "needs-you" ? "text-warning-foreground/90" : "text-faint",
                 showLabel ? "block" : "hidden group-focus-within/sidebar-row:block group-hover/sidebar-row:block",
               )}
             >
@@ -312,7 +313,7 @@ export const ThreadRow = memo(function ThreadRow({
   return (
     <li ref={li} className={cn("session list-none", active && "open")} data-session={s.id} data-sub={depth > 0 || undefined} data-arrive={arrival(`row:${s.id}`)} style={indent}>
       <div {...common} className={surface}>
-        <div className={cn("relative flex gap-1.5 py-1.5 pr-2 pl-1.5", hideProject ? "h-[3.25rem]" : "h-[4.375rem]")}>
+        <div className={cn("relative flex gap-1.5 py-2 pr-2 pl-2.5", hideProject ? "min-h-[3.5rem]" : "min-h-[4.5rem]")}>
           <span className="flex h-5 shrink-0 items-center">{mark}</span>
           <div className="flex min-w-0 flex-1 flex-col">
             {!hideProject && (
@@ -326,7 +327,12 @@ export const ThreadRow = memo(function ThreadRow({
               {statusSlot}
             </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
-              <span className={cn("min-w-0 flex-1 truncate text-faint", label !== "" && "status-label text-2xs")}>
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate",
+                  label !== "" ? (state === "needs-you" ? "status-label text-2xs text-warning-foreground/90" : "status-label text-2xs text-faint") : "text-faint",
+                )}
+              >
                 {label !== "" ? label : s.last_text !== undefined && s.last_text !== "" ? s.last_text : `${s.mode} mode`}
               </span>
               {branchTag}

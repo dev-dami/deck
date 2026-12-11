@@ -38,7 +38,7 @@ function group(lines: string[]): Group[] {
 // What an agent changed or ran, as the timeline's tool rows: mono, a muted $.
 function Note({ text }: { text: string }) {
   return (
-    <p className="shared-note flex h-7 min-w-0 items-center gap-2 font-mono text-code text-muted-foreground">
+    <p className="shared-note flex h-7 min-w-0 items-center gap-2 font-mono text-(length:--text-code) text-muted-foreground">
       <span aria-hidden className="shrink-0 text-faint">
         $
       </span>
@@ -207,7 +207,7 @@ export function SharedRoom({
                   <span className="text-2xs text-muted-foreground">
                     <span className="font-mono">{p.agent}</span> asks to {p.kind || "act"}
                   </span>
-                  <span className="truncate font-mono text-code text-foreground">{p.summary}</span>
+                  <span className="truncate font-mono text-(length:--text-code) text-foreground">{p.summary}</span>
                 </span>
                 {role === "editor" ? (
                   <>

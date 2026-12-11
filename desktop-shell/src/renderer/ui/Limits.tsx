@@ -22,6 +22,7 @@ import { limitThresholds, usePrefs } from "../prefs";
 import type { ProjectApi } from "../project";
 import { CornerDownLeft, Gauge, Hourglass, Loader2, Play, RefreshCw } from "./icons";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 
 // What the window shows of the agents' plan limits: the quota mark on a
 // lane chip and in the composer, the room's banner while an agent waits for
@@ -165,7 +166,7 @@ export function ScheduledList({ api, sessionId, onError }: { api: ProjectApi | u
   return (
     <ul aria-label="Scheduled" className="flex flex-col gap-2">
       {items.map((s) => (
-        <li key={s.id} className="scheduled flex flex-col gap-2 rounded-[14px] border border-hairline bg-surface-1 p-3" data-scheduled={s.id}>
+        <Card as="li" key={s.id} className="scheduled flex flex-col gap-2 p-3" data-scheduled={s.id}>
           <div className="flex items-center gap-1 text-muted-foreground text-xs">
             <Hourglass aria-hidden className="size-3.5" />
             <span className="flex-1">
@@ -182,7 +183,7 @@ export function ScheduledList({ api, sessionId, onError }: { api: ProjectApi | u
               Send now
             </Button>
           </div>
-        </li>
+        </Card>
       ))}
     </ul>
   );

@@ -32,8 +32,8 @@ const itemKey = (x: SidebarItem) => `${x.source}/${x.s.id}`;
 // page. Its radius is the rows' (--row-radius, styles.css).
 export const navRow = (on: boolean) =>
   cn(
-    "flex h-7.5 w-full min-w-0 cursor-pointer items-center gap-2 rounded-(--row-radius) px-2.5 text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0",
-    on ? "bg-selected font-medium text-foreground" : "text-muted-foreground hover:bg-hover hover:text-foreground",
+    "flex h-8 w-full min-w-0 cursor-pointer items-center gap-2 rounded-(--row-radius) px-3 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0",
+    on ? "bg-selected font-semibold text-foreground" : "text-muted-foreground hover:bg-hover hover:text-foreground",
   );
 
 // A section's heading in the sidebar: small, faint and set apart by space.
@@ -86,7 +86,7 @@ export function ThreadList({
   estimate: number;
 }) {
   const list = (items: SidebarItem[]) => (
-    <VirtualList items={items} keyOf={itemKey} render={row} scroller={scroller} estimate={estimate} gap={1} as="li" className="flex flex-col gap-px" />
+    <VirtualList items={items} keyOf={itemKey} render={row} scroller={scroller} estimate={estimate} gap={2} as="li" className="flex flex-col gap-0.5" />
   );
   return (
     <>
@@ -125,38 +125,37 @@ export function ProjectGroup({
 }) {
   return (
     <li className="project-group list-none" data-project={group.name}>
-      <div className="group/proj flex h-6 items-center gap-0.5 rounded-(--row-radius) pr-1">
+      <div className="group/proj flex h-7 items-center gap-0.5 rounded-(--radius-control) pr-1 transition-colors hover:bg-hover/60">
         <button
           type="button"
           className={cn(
             heading,
-            "flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-(--row-radius) pl-2.5 text-left outline-none transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring",
+            "flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-(--radius-control) pl-2 text-left text-xs outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
           )}
           aria-expanded={!shut}
           aria-label={`${group.name}: ${count} ${count === 1 ? "thread" : "threads"}`}
           onClick={onToggle}
         >
-          {/* The project's name alone, in quiet type: no tile. */}
-          <span className={cn("min-w-0 truncate", current && "text-muted-foreground")}>{group.name}</span>
-          <span className="shrink-0 font-normal tabular-nums opacity-70">{count}</span>
           <ChevronDown
             className={cn(
-              "size-3 shrink-0 opacity-0 transition-[opacity,transform] duration-200 group-focus-within/proj:opacity-100 group-hover/proj:opacity-100",
-              shut && "-rotate-90 opacity-100",
+              "size-3 shrink-0 text-faint transition-transform duration-200",
+              shut && "-rotate-90",
             )}
           />
+          <span className={cn("min-w-0 truncate font-medium", current ? "text-foreground/85" : "text-muted-foreground")}>{group.name}</span>
+          <span className="shrink-0 rounded-full bg-hover px-1.5 py-px font-medium text-3xs text-faint tabular-nums leading-tight">{count}</span>
         </button>
         <span className="flex items-center opacity-0 transition-opacity group-focus-within/proj:opacity-100 group-hover/proj:opacity-100">
-          <Button variant="ghost-muted" size="icon-xs" aria-label={`New thread in ${group.name}`} title="New thread" onClick={onNew}>
+          <Button variant="ghost-muted" size="icon-xs" className="rounded-(--radius-control)" aria-label={`New thread in ${group.name}`} title="New thread" onClick={onNew}>
             <SquarePen />
           </Button>
-          <Button variant="ghost-muted" size="icon-xs" aria-label={`Close ${group.name}`} title="Close project" onClick={onClose}>
+          <Button variant="ghost-muted" size="icon-xs" className="rounded-(--radius-control)" aria-label={`Close ${group.name}`} title="Close project" onClick={onClose}>
             <X />
           </Button>
         </span>
       </div>
       {!shut && (
-        <ul className="flex flex-col gap-px pt-px pb-2">
+        <ul className="flex flex-col gap-0.5 pt-1 pb-2.5">
           {children}
           {count === 0 && (
             <li className="list-none">
@@ -195,7 +194,7 @@ export function SharedGroup({ shared, open, onOpen }: { shared: SharedEntry[]; o
                 )}
                 onClick={() => onOpen(peer, thread)}
               >
-                <span className="min-w-0 flex-1 truncate text-[13px]">{thread.title || thread.id}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">{thread.title || thread.id}</span>
                 <span className="shrink-0 text-2xs text-faint">
                   {peer} · {thread.role}
                 </span>
@@ -276,19 +275,19 @@ export function ProjectFilter({
           <button
             type="button"
             className={cn(
-              "project-filter flex min-w-0 cursor-pointer items-center gap-1 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              "project-filter flex min-w-0 cursor-pointer items-center gap-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
               variant === "heading"
-                ? "h-6 flex-1 rounded-(--row-radius) pl-2.5 font-medium text-2xs text-faint hover:text-muted-foreground aria-expanded:text-muted-foreground"
-                : "h-7 max-w-44 rounded-[8px] px-2 text-[12.5px] text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover",
-              filter !== null && "text-muted-foreground",
+                ? "h-7 flex-1 rounded-(--radius-control) px-2 font-medium text-xs text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover aria-expanded:text-foreground"
+                : "h-7 max-w-44 rounded-(--radius-control) px-2 text-(length:--text-code) text-muted-foreground hover:bg-hover hover:text-foreground aria-expanded:bg-hover",
+              filter !== null && "text-foreground",
             )}
             aria-expanded={open}
             aria-label="Projects"
             onClick={() => setOpen((o) => !o)}
           >
-            {variant === "bar" && <Folder className="size-3.5 shrink-0" />}
+            <Folder className="size-3.5 shrink-0 text-faint" />
             <span className="min-w-0 truncate">{shown === undefined ? "All projects" : shown.name}</span>
-            <ChevronDown className="size-3 shrink-0 opacity-70" />
+            <ChevronDown className="ml-auto size-3 shrink-0 opacity-60" />
           </button>
         }
       >
@@ -305,18 +304,19 @@ export function ProjectFilter({
               {detail(p)}
               {filter === p.key && <Check className="mt-0.5" />}
             </MenuItem>
-            <button
-              type="button"
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
               aria-label={`Close ${p.name}`}
               title="Close project"
-              className="mr-1 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground opacity-0 outline-none hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-focus-within:opacity-100 group-hover:opacity-100"
+              className="mr-1 opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
               onClick={run(() => {
                 if (filter === p.key) onFilter(null);
                 onCloseProject(p.key);
               })}
             >
-              <X className="size-3.5" />
-            </button>
+              <X />
+            </Button>
           </div>
         ))}
         {rest.length > 0 && (

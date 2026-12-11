@@ -7,12 +7,13 @@ import type { Team, Teammate, TeamThread } from "../crew";
 import { cn } from "../lib/cn";
 import type { ProjectApi } from "../project";
 import { Button } from "./kit/button";
-import { EmptyPlate } from "./kit/plate";
-import { PLATES } from "../plates";
-import { fieldClass } from "./kit/dialog";
+import { Input, Select } from "./kit/field";
 import { Popover } from "./kit/menu";
+import { SectionHeading } from "./kit/panel";
+import { EmptyPlate } from "./kit/plate";
 import { Ring } from "./kit/ring";
-import { segmentItem, segmentTrack } from "./kit/segmented";
+import { Segmented } from "./kit/segmented";
+import { PLATES } from "../plates";
 
 // Working with teammates' Decks (docs/multiplayer-design.md §8): who is
 // there and what their agents do, the team chat and contracts both ways.
@@ -61,13 +62,12 @@ function Card({
 }) {
   return (
     <section aria-label={title} className={cn("flex min-w-0 flex-col", className)}>
-      <div className="flex items-baseline justify-between gap-2 border-hairline border-b pb-2">
-        <h2 className="flex items-center gap-2 font-semibold text-[13px] [&_svg]:size-4 [&_svg]:self-center [&_svg]:text-muted-foreground">
+      <SectionHeading variant="page" as="h2" right={action} className="border-hairline border-b pb-2">
+        <span className="flex items-center gap-2 [&_svg]:size-4 [&_svg]:self-center [&_svg]:text-muted-foreground">
           {icon}
           {title}
-        </h2>
-        {action}
-      </div>
+        </span>
+      </SectionHeading>
       {children}
     </section>
   );
@@ -104,7 +104,7 @@ function Mate({ m, now, onOpen }: { m: Teammate; now: number; onOpen: (peer: str
       <Avatar name={m.name} link={m.link} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex min-w-0 items-baseline gap-2 pt-0.5">
-          <span className="font-medium text-[13px]">{m.name}</span>
+          <span className="font-medium text-sm">{m.name}</span>
           {m.role !== "" && <span className="text-faint text-xs">{m.role}</span>}
           <span className={cn("ml-auto shrink-0 text-xs", m.link === "online" ? "text-success-foreground" : "text-faint")}>
             {m.link === "online" ? "online" : m.lastSeen > 0 ? `seen ${relativeTime(new Date(m.lastSeen).toISOString(), now)} ago` : m.link || "never linked"}
@@ -176,7 +176,7 @@ function Chat({ team, api, onError, onDone }: { team: Team; api: ProjectApi; onE
             </span>
             <p
               className={cn(
-                "max-w-[85%] whitespace-pre-wrap text-pretty px-3 py-1.5 text-[13px]",
+                "max-w-[85%] whitespace-pre-wrap text-pretty px-3 py-1.5 text-sm",
                 m.mine ? "rounded-[18px_18px_6px_18px] bg-bubble" : "rounded-[18px_18px_18px_6px] bg-selected",
               )}
             >
@@ -186,11 +186,11 @@ function Chat({ team, api, onError, onDone }: { team: Team; api: ProjectApi; onE
         ))}
       </div>
       <div className="flex items-center gap-2 pt-1">
-        <input
+        <Input
           aria-label="Message the team"
           placeholder="Message the team…"
           value={text}
-          className={cn(fieldClass, "h-8 rounded-full py-1")}
+          className="py-1"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") void post();
@@ -210,9 +210,6 @@ function Chat({ team, api, onError, onDone }: { team: Team; api: ProjectApi; onE
   );
 }
 
-const selectClass =
-  "h-8 cursor-pointer rounded-full border border-input bg-hover px-3 text-xs outline-none transition-[border-color,box-shadow] focus:border-primary/50 focus:ring-[3px] focus:ring-ring";
-
 function Contracts({ team, api, onError, onDone }: { team: Team; api: ProjectApi; onError: (t: string) => void; onDone: () => void }) {
   const [agent, setAgent] = useState(team.contractKinds[0] ?? "");
   if (team.contracts.length === 0) return <p className="py-3 text-faint text-xs">No contracts yet.</p>;
@@ -227,7 +224,7 @@ function Contracts({ team, api, onError, onDone }: { team: Team; api: ProjectApi
         <li key={c.id} className="contract flex flex-col gap-1.5 py-3" data-contract={c.id}>
           <div className="flex items-center gap-2">
             <span aria-hidden className={cn("size-2 shrink-0 rounded-full", CONTRACT_DOT[c.state] ?? "bg-faint")} />
-            <span className="min-w-0 truncate font-medium text-[13px]">{c.title || c.id}</span>
+            <span className="min-w-0 truncate font-medium text-sm">{c.title || c.id}</span>
             <span className="shrink-0 text-faint text-xs">
               {c.inbound ? `from ${c.peer}` : `to ${c.peer}`} · {c.state}
               {c.agent !== "" ? ` · ${c.agent}` : ""}
@@ -240,13 +237,13 @@ function Contracts({ team, api, onError, onDone }: { team: Team; api: ProjectApi
             {c.inbound && c.state === "proposed" && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <span className="text-muted-foreground text-xs">Run it with</span>
-                <select aria-label="Agent for the contract" value={agent} onChange={(e) => setAgent(e.target.value)} className={cn(selectClass, "h-7")}>
+                <Select aria-label="Agent for the contract" value={agent} onChange={(e) => setAgent(e.target.value)} className="h-7 w-auto text-xs">
                   {team.contractKinds.map((k) => (
                     <option key={k} value={k}>
                       {k}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <Button size="xs" variant="ghost-muted" className="ml-auto" onClick={() => void answer(c.peer, c.id, false)}>
                   <X /> Decline
                 </Button>
@@ -279,18 +276,18 @@ function Propose({ team, api, thread, onError, onInfo }: { team: Team; api: Proj
         copy of the tree, under their plan; what it changed comes back as a capsule on your task board.
       </p>
       <div className="flex items-center gap-2">
-        <select aria-label="Teammate" value={peer} onChange={(e) => setPeer(e.target.value)} className={selectClass}>
+        <Select aria-label="Teammate" value={peer} onChange={(e) => setPeer(e.target.value)} className="w-auto text-xs">
           {team.teammates.map((m) => (
             <option key={m.name} value={m.name}>
               {m.name}
             </option>
           ))}
-        </select>
-        <input
+        </Select>
+        <Input
           aria-label="Contract brief"
           placeholder="What should they do?"
           value={brief}
-          className={cn(fieldClass, "h-8 rounded-full py-1")}
+          className="py-1"
           onChange={(e) => setBrief(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && ready) void go();
@@ -573,20 +570,14 @@ export function ShareStack({
           <li key={m.name} className="flex items-center gap-2 text-sm">
             <span className={cn("size-2 shrink-0 rounded-full", LINK_DOT[m.link] ?? LINK_DOT[""])} />
             <span className="min-w-0 flex-1 truncate">{m.name}</span>
-            <div className={segmentTrack()} role="radiogroup" aria-label={`Share with ${m.name}`}>
-              {ROLES.map((r) => (
-                <button
-                  key={r.role}
-                  type="button"
-                  role="radio"
-                  aria-checked={(shares[m.name] ?? "") === r.role}
-                  onClick={() => void set(m.name, r.role)}
-                  className={cn(segmentItem({ on: (shares[m.name] ?? "") === r.role }), "h-5.5 px-2 text-2xs")}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              label={`Share with ${m.name}`}
+              size="sm"
+              equal={false}
+              value={shares[m.name] ?? ""}
+              onChange={(role) => void set(m.name, role)}
+              options={ROLES.map((r) => ({ value: r.role, label: r.label }))}
+            />
           </li>
         ))}
       </ul>
