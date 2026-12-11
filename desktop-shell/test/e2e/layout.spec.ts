@@ -246,3 +246,22 @@ test("in the top bar the arrows walk the threads, and the open chip stays in vie
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });
+
+test("sidebar exposes thread status and keeps keyboard actions separate from opening", async ({ page }) => {
+  await pair(page);
+  const nav = sidebar(page);
+  const docs = nav.getByRole("button", { name: "Docs pass", exact: true });
+  const active = nav.getByRole("button", { name: "Fix the pairing lockout", exact: true });
+  await expect(docs).toHaveAccessibleDescription(/Needs you/);
+  await expect(nav.locator(".session :is(button,[role=button]) :is(button,input)")).toHaveCount(0);
+  await active.click();
+  await expect(active).toHaveAttribute("aria-current", "page");
+  await active.press("d");
+  await expect(docs).toBeFocused();
+  await docs.press("F2");
+  const input = nav.getByRole("textbox", { name: "Thread title" });
+  await expect(input).toBeFocused();
+  await input.press("Escape");
+  await expect(docs).toBeFocused();
+  await expect(active).toHaveAttribute("aria-current", "page");
+});

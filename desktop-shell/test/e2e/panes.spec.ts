@@ -73,20 +73,24 @@ test("a stack's tabs take the arrow keys, Home and End, keep one tab stop, and s
   await expect(changes).toHaveAttribute("aria-selected", "true");
   await expect(changes).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(agents).toHaveAttribute("aria-selected", "true");
+  const graph = panel.getByRole("tab", { name: "Graph", exact: true });
+  await expect(graph).toHaveAttribute("aria-selected", "true");
+  await expect(graph).toBeFocused();
+  await page.keyboard.press("End");
   await expect(agents).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(changes).toBeFocused();
   await page.keyboard.press("End");
   await expect(agents).toBeFocused();
   // The open tab is on screen inside its strip.
-  const strip = await box(panel.getByRole("tablist"));
+  const strip = await box(panel.getByRole("tablist", { name: "Room" }));
   const open = await box(agents);
   expect(open.x).toBeGreaterThanOrEqual(strip.x - 1);
   expect(open.x + open.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
   // Dragging still works after the keys: out to the side makes a stack again.
   const room = await box(page.locator(".workspace"));
-  await drag(page, agents, { x: room.x + room.width - 6, y: room.y + room.height / 2 }, "Split right");
+  await drag(page, agents, { x: room.x + room.width - 6, y: room.y + room.height / 2 }, "Along the right");
+  await expect(panel).toHaveCount(2);
 });
 
 // Nothing runs past the window or out of the room: every pane on screen
