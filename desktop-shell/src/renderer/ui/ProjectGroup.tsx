@@ -184,7 +184,7 @@ export function ProjectGroup({
             {count}
           </span>
         </button>
-        <span className="pointer-events-none absolute inset-y-0 right-0.5 flex items-center gap-px opacity-0 transition-opacity group-focus-within/proj:pointer-events-auto group-focus-within/proj:opacity-100 group-hover/proj:pointer-events-auto group-hover/proj:opacity-100">
+        <span className="absolute inset-y-0 right-0.5 flex items-center gap-px opacity-0 transition-opacity group-focus-within/proj:opacity-100 group-hover/proj:opacity-100">
           <Button variant="ghost-muted" size="icon-xs" aria-label={`New thread in ${group.name}`} title={shortcut === undefined ? "New thread" : `New thread (${shortcut})`} onClick={onNew}>
             <SquarePen />
           </Button>

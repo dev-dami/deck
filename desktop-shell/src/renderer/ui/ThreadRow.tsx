@@ -200,7 +200,7 @@ export const ThreadRow = memo(function ThreadRow({
         }
       }}
       onBlur={() => setRenaming(false)}
-      className="-ml-1 h-6 min-w-0 flex-1 rounded-md border border-input bg-card px-1 text-[13px] text-foreground outline-none focus:border-primary/50 focus:ring-[3px] focus:ring-ring"
+      className="-ml-1 h-6 min-w-0 flex-1 rounded-md border border-input bg-card px-1 text-sm text-foreground outline-none focus:border-primary/50 focus:ring-[3px] focus:ring-ring"
     />
   ) : (
     <span

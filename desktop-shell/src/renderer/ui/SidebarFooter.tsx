@@ -15,14 +15,6 @@ const linkDot: Record<Link, string> = {
   offline: "bg-destructive",
 };
 
-// A link that is not live says so in words, in the dot's colour: the one
-// thing in the foot the person should not have to hover to learn.
-const linkWord: Record<Link, string> = {
-  online: "",
-  connecting: "text-warning-foreground",
-  offline: "text-destructive-foreground",
-};
-
 // The connection and the teammates: a dot or a glyph and a word, with no
 // container; the word brightens on hover.
 const quiet =
@@ -31,8 +23,7 @@ const quiet =
 // The sidebar's foot: Settings, Usage, Team, the notifications' bell and
 // Close project as faint glyphs on no ground (Search, the inbox and New
 // thread sit in the header), then an update that waits, the teammates
-// online and the connection, a live dot alone (a word too while it is not
-// live). The tooltips carry the shortcuts. In the threads' top bar
+// online and the connection, a live dot alone. In the threads' top bar
 // (bar) the same controls sit in a row at the bar's end, the bell opening
 // down.
 export function SidebarFooter({
@@ -118,13 +109,17 @@ export function SidebarFooter({
         )}
         <button
           type="button"
-          className={cn("link", quiet, link !== "online" && "px-1.5")}
-          data-link={link}
+          className={cn(
+            "link",
+            showLinkLabel
+              ? "flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-full border border-hairline bg-hover/65 px-2 font-medium text-2xs text-muted-foreground outline-none transition-colors hover:border-hairline-strong hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              : quiet,
+          )}
           title={`${LINK_LABEL[link]}. Open the connection settings.`}
           onClick={() => onSettings("connection")}
         >
           <span aria-hidden className={cn("dot size-1.5 shrink-0 rounded-full", linkDot[link])} />
-          <span className={link === "online" ? "sr-only" : cn("font-medium", linkWord[link])}>{LINK_LABEL[link]}</span>
+          <span className={showLinkLabel ? "truncate" : "sr-only"}>{LINK_LABEL[link]}</span>
         </button>
       </span>
     </Box>
