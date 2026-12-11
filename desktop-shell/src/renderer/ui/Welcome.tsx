@@ -4,6 +4,7 @@ import { type ComponentProps, type CSSProperties, type ReactNode, useCallback, u
 import type { AgentClis, DeckBridge } from "../../shared/bridge";
 import { cn } from "../lib/cn";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 import { DeckMark } from "./kit/mark";
 import { ArtFigure } from "./ArtFigure";
 import { isMac } from "./keys";
@@ -74,7 +75,7 @@ export function StartFailed({
           Deck did not start in <span className="font-mono">{base(failure.dir)}</span>.
         </span>
       </p>
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-[10px] bg-code px-3 py-2 font-mono text-2xs text-muted-foreground">
+      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-(--radius-control) bg-code px-3 py-2 font-mono text-2xs text-muted-foreground">
         {failure.lines.length > 0 ? failure.lines.join("\n") : failure.message}
       </pre>
       <div className="flex gap-2">
@@ -131,7 +132,7 @@ function AgentRow({ a, path, looking }: { a: AgentHelp; path: string | null; loo
       data-found={found}
     >
       <AgentGlyph kind={a.kind} mark={a.mark} className={cn("text-[15px]", missing && "opacity-40")} />
-      <span className={cn("truncate font-medium text-[13px]", missing && "text-muted-foreground")}>{a.name}</span>
+      <span className={cn("truncate font-medium text-sm", missing && "text-muted-foreground")}>{a.name}</span>
       <span className={cn("text-xs", found ? "text-foreground/80" : "text-faint")}>{looking ? "looking…" : found ? "found" : "not found"}</span>
       {found ? (
         <code className="min-w-0 truncate font-mono text-2xs text-faint" title={path}>
@@ -189,9 +190,9 @@ function Crew({
 }) {
   const found = AGENT_HELP.filter((a) => clis?.clis.some((c) => c.kind === a.kind && c.path !== null) === true).length;
   return (
-    <section aria-label="Your agents" className="first-card liquid flex animate-enter flex-col rounded-(--radius) px-4 pt-2 pb-2.5" style={stagger(2)}>
+    <Card as="section" aria-label="Your agents" className="first-card liquid flex animate-enter flex-col bg-(--glass-fill) px-4 pt-2 pb-2.5 ring-0" style={stagger(2)}>
       <div className="flex h-8 items-center gap-3 border-hairline border-b">
-        <h2 className="font-medium text-[13px]">Your agents</h2>
+        <h2 className="font-medium text-sm">Your agents</h2>
         <span className="text-2xs text-faint tabular-nums">{clis === null ? "" : `${found} of ${AGENT_HELP.length} on your PATH`}</span>
         <Button variant="ghost-muted" size="xs" className="-mr-2.5 ml-auto" disabled={checking} onClick={onCheck}>
           {checking ? <Loader2 className="animate-spin" /> : <RefreshCw />}
@@ -215,7 +216,7 @@ function Crew({
           <AgentRow key={a.kind} a={a} path={clis?.clis.find((c) => c.kind === a.kind)?.path ?? null} looking={clis === null} />
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 
@@ -226,7 +227,7 @@ export function FirstStrip({ onBack, className }: { onBack?: (() => void) | unde
   const mac = useMemo(isMac, []);
   return (
     <div className={cn("drag flex shrink-0 items-center gap-2 pr-3", mac ? "h-9 pl-[4.75rem]" : "h-11 pl-5", className)}>
-      <span className="flex items-center gap-2 font-semibold text-[13px] tracking-tight">
+      <span className="flex items-center gap-2 font-semibold text-sm tracking-tight">
         <DeckMark className="h-3" />
         Deck
       </span>
@@ -254,10 +255,11 @@ export function ActionCard({
   ...props
 }: { icon: ReactNode; label: ReactNode; hint?: ReactNode | undefined; keys?: string[] | undefined; primary?: boolean } & ComponentProps<"button">) {
   return (
-    <button
+    <Card
+      as="button"
       type="button"
       className={cn(
-        "first-action liquid group/act relative flex w-full cursor-pointer items-start gap-3 rounded-(--radius) p-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50",
+        "first-action liquid group/act relative flex w-full cursor-pointer items-start gap-3 bg-(--glass-fill) p-3.5 text-left ring-0 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-50",
         primary && "first-primary",
         className,
       )}
@@ -293,7 +295,7 @@ export function ActionCard({
           className="size-4 text-faint transition-[translate,color] duration-150 group-hover/act:translate-x-0.5 group-hover/act:text-foreground group-disabled/act:translate-x-0"
         />
       </span>
-    </button>
+    </Card>
   );
 }
 
@@ -337,7 +339,7 @@ export function FirstHero({ loud, quiet, lede, children }: { loud: string; quiet
 
 // What went wrong, on a card of glass so it reads over the picture.
 export function FirstNotes({ children }: { children: ReactNode }) {
-  return <div className="first-card liquid flex animate-enter flex-col gap-3 rounded-(--radius) p-4">{children}</div>;
+  return <Card className="first-card liquid flex animate-enter flex-col gap-3 bg-(--glass-fill) p-4 ring-0">{children}</Card>;
 }
 
 export function Welcome({

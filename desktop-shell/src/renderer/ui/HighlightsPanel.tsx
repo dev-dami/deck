@@ -11,8 +11,10 @@ import { useRoomLive } from "../live";
 import { focusMessage } from "../palette";
 import { Check, ChevronDown, ChevronRight, CircleAlert, Eye, Flag, type IconType, ListChecks, ShieldQuestion, X } from "./icons";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 import { EmptyState } from "./kit/empty";
-import { segmentItem, segmentTrack } from "./kit/segmented";
+import { PanelBar, SectionHeading } from "./kit/panel";
+import { Segmented } from "./kit/segmented";
 
 // The Highlights tab: what the agents marked as worth the person's
 // attention, and a short line from each agent. Showing an item only clears
@@ -109,22 +111,19 @@ export function HighlightsPanel({ items, summaries, approvals, attention, onReso
 
   return (
     <section aria-label="Highlights" className="highlights flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center border-hairline border-b px-3.5">
-        <div role="tablist" aria-label="Highlights views" className={segmentTrack()}>
-          {(["highlights", "summary"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              className={segmentItem({ on: view === v })}
-              onClick={() => setView(v)}
-            >
-              {v === "highlights" ? "Highlights" : "Summary"}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PanelBar>
+        <Segmented
+          label="Highlights views"
+          role="tablist"
+          equal={false}
+          value={view}
+          onChange={setView}
+          options={[
+            { value: "highlights", label: "Highlights" },
+            { value: "summary", label: "Summary" },
+          ]}
+        />
+      </PanelBar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {view === "summary" ? (
           <SummaryView summaries={summaries} />
@@ -135,18 +134,21 @@ export function HighlightsPanel({ items, summaries, approvals, attention, onReso
             {groups.length === 0 && approvals.length === 0 && attention === null && <p className="px-4 py-6 text-center text-faint text-xs">Nothing open.</p>}
             {((approvals.length > 0 || attention !== null) && groups[0]?.kind !== "needs_you" ? [{ kind: "needs_you" as const, label: "Needs you", items: [] as HighlightItem[] }, ...groups] : groups).map((g) => (
               <div key={g.kind} className="border-hairline border-b px-3.5 py-3 last:border-b-0">
-                <h3 className="mb-2 flex items-center gap-1.5 font-medium text-2xs text-muted-foreground uppercase tracking-wide">
+                <SectionHeading
+                  as="h3"
+                  className="mb-2"
+                  meta={g.items.length + (g.kind === "needs_you" ? approvals.length + (attention === null ? 0 : 1) : 0)}
+                >
                   {g.label}
-                  <span className="tabular-nums">{g.items.length + (g.kind === "needs_you" ? approvals.length + (attention === null ? 0 : 1) : 0)}</span>
-                </h3>
+                </SectionHeading>
                 <ul className="flex flex-col gap-2">
                   {g.kind === "needs_you" && attention !== null && (
-                    <li className="card rounded-lg border border-hairline px-2.5 py-2" data-attention="">
+                    <Card as="li" className="px-3 py-2" data-attention="">
                       <p className="flex items-start gap-2 text-sm">
                         <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
                         <span className="min-w-0 flex-1">{attention}</span>
                       </p>
-                    </li>
+                    </Card>
                   )}
                   {g.kind === "needs_you" && approvals.map((a) => <ApprovalRow key={a.id} a={a} />)}
                   {g.items.map((i) => (
@@ -189,7 +191,7 @@ export function HighlightsPanel({ items, summaries, approvals, attention, onReso
 
 function ApprovalRow({ a }: { a: Approval }) {
   return (
-    <li className="card rounded-lg border border-hairline px-2.5 py-2" data-approval-row={a.id}>
+    <Card as="li" className="px-3 py-2" data-approval-row={a.id}>
       <div className="flex items-start gap-2">
         <ShieldQuestion aria-hidden className="mt-0.5 size-4 shrink-0 text-warning-foreground" />
         <div className="min-w-0 flex-1">
@@ -199,7 +201,7 @@ function ApprovalRow({ a }: { a: Approval }) {
           <p className="mt-1 text-2xs text-faint">{agentName(a.agent)} · Approve or decline above the composer</p>
         </div>
       </div>
-    </li>
+    </Card>
   );
 }
 
@@ -217,7 +219,7 @@ function ItemRow({
   const Icon = KIND_ICON[item.kind];
   const hasSource = item.source !== null && (item.source.message_id !== "" || item.source.task_id !== "");
   return (
-    <li className="group/item card rounded-lg border border-hairline px-2.5 py-2" data-kind={item.kind} data-unread={item.unread || undefined}>
+    <Card as="li" className="group/item px-3 py-2" data-kind={item.kind} data-unread={item.unread || undefined}>
       <div className="flex items-start gap-2">
         <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", KIND_TONE[item.kind])} />
         <div className="min-w-0 flex-1">
@@ -244,7 +246,7 @@ function ItemRow({
           </Button>
         </div>
       </div>
-    </li>
+    </Card>
   );
 }
 

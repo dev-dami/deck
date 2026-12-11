@@ -28,12 +28,12 @@ function Entry({ e, now, onOpen }: { e: NotifyEntry; now: number; onOpen: () => 
     <li className="group/note relative list-none" data-notification={e.kind} data-read={e.read ? "" : undefined}>
       <button
         type="button"
-        className="flex w-full cursor-pointer gap-2.5 rounded-[10px] px-2 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-selected"
+        className="flex w-full cursor-pointer gap-2.5 rounded-(--radius-control) px-2 py-2 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-selected"
         onClick={onOpen}
       >
         <k.icon aria-hidden weight={e.read ? "regular" : "fill"} className={cn("mt-px size-4 shrink-0", k.tone, e.read && "opacity-60")} />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className={cn("line-clamp-2 text-pretty text-[13px] leading-snug", e.read ? "text-muted-foreground" : "font-medium text-foreground")}>
+          <span className={cn("line-clamp-2 text-pretty text-sm leading-snug", e.read ? "text-muted-foreground" : "font-medium text-foreground")}>
             {e.text}
             {e.count > 1 && <span className="ml-1 font-normal text-faint tabular-nums">×{e.count}</span>}
           </span>
@@ -96,7 +96,7 @@ export function NotificationBell({ onSettings, side = "top" }: { onSettings: () 
           aria-label={label}
           title={label}
           aria-expanded={open}
-          className="notification-bell relative"
+          className="notification-bell relative rounded-(--radius-control)"
           onClick={() => setOpen((o) => !o)}
         >
           {prefs.notifications ? <Bell weight={open ? "fill" : "regular"} /> : <BellSlash />}
@@ -112,7 +112,7 @@ export function NotificationBell({ onSettings, side = "top" }: { onSettings: () 
       }
     >
       <div className="flex items-center gap-2 py-1 pr-0.5 pl-2">
-        <h2 className="font-semibold text-[13px]">Notifications</h2>
+        <h2 className="font-semibold text-sm">Notifications</h2>
         {unread > 0 && <span className="text-2xs text-faint tabular-nums">{unread} unread</span>}
         <span className="ml-auto flex items-center">
           <Button variant="ghost-muted" size="icon-xs" aria-label="Mark all read" title="Mark all read" disabled={unread === 0} onClick={() => readAll()}>
@@ -126,16 +126,17 @@ export function NotificationBell({ onSettings, side = "top" }: { onSettings: () 
       {!prefs.notifications && (
         <p className="px-2 pb-1.5 text-pretty text-2xs text-muted-foreground">
           Notifications are off.{" "}
-          <button
-            type="button"
-            className="cursor-pointer text-foreground underline-offset-2 hover:underline"
+          <Button
+            variant="link"
+            size="xs"
+            className="inline h-auto p-0 font-normal text-2xs text-foreground hover:text-foreground"
             onClick={() => {
               setOpen(false);
               onSettings();
             }}
           >
             Turn them on
-          </button>
+          </Button>
         </p>
       )}
       {list.length === 0 ? (

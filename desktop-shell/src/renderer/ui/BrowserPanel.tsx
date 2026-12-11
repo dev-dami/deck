@@ -10,6 +10,8 @@ import { useRoomLive } from "../live";
 import { ArrowLeft, ArrowRight, Globe, Plus, RefreshCw, X } from "./icons";
 import { Button } from "./kit/button";
 import { EmptyState } from "./kit/empty";
+import { Input } from "./kit/field";
+import { PanelBar } from "./kit/panel";
 import { covered } from "./PreviewPanel";
 
 // The Browser tab: the pages the room's agents open, in a view main owns
@@ -202,7 +204,7 @@ export function BrowserPanel({
           <Plus />
         </Button>
       </div>
-      <div className="panel-tools relative flex h-11 shrink-0 items-center gap-1 border-hairline border-b px-2 text-xs">
+      <PanelBar className="relative justify-start gap-1">
         <Button variant="ghost-muted" size="icon-xs" aria-label="Back" title="Back" disabled={tab?.can_back !== true} onClick={() => tab && void run({ action: "back", tab_id: tab.id })}>
           <ArrowLeft />
         </Button>
@@ -219,28 +221,26 @@ export function BrowserPanel({
         <Button variant="ghost-muted" size="icon-xs" aria-label="Reload" title="Reload" disabled={tab === null} onClick={() => tab && void run({ action: "reload", tab_id: tab.id })}>
           <RefreshCw className={cn(tab?.loading === true && "animate-spin")} />
         </Button>
-        {/* The address: a recessed capsule, as Safari draws it. */}
-        <div className="mx-1 flex h-7 min-w-0 flex-1 items-center rounded-full bg-hover font-mono text-2xs ring-1 ring-hairline transition-shadow focus-within:ring-2 focus-within:ring-ring">
-          <input
-            aria-label="Address"
-            className="h-full min-w-0 flex-1 bg-transparent px-3 text-foreground outline-none placeholder:text-faint"
-            value={address}
-            spellCheck={false}
-            placeholder="Type an address"
-            onChange={(e) => setAddress(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") go();
-              else if (e.key === "Escape") setAddress(tabUrl);
-            }}
-          />
-        </div>
+        {/* The address: a recessed field well. */}
+        <Input
+          aria-label="Address"
+          className="mx-1 h-7 min-w-0 flex-1 font-mono text-2xs"
+          value={address}
+          spellCheck={false}
+          placeholder="Type an address"
+          onChange={(e) => setAddress(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") go();
+            else if (e.key === "Escape") setAddress(tabUrl);
+          }}
+        />
         {/* A hairline that runs while the page loads. */}
         {tab?.loading === true && (
           <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-[-1px] h-px overflow-hidden" data-loading="">
             <div className="browser-load h-full w-1/4 bg-primary" />
           </div>
         )}
-      </div>
+      </PanelBar>
       {tab !== null && agent !== null && (
         <div className="browser-driver flex h-8 shrink-0 items-center gap-2 border-hairline border-b px-3 text-2xs text-muted-foreground" role="status" data-taken={tab.user_in_control ? "" : undefined}>
           <span

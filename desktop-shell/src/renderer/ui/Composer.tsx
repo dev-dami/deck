@@ -407,7 +407,7 @@ export function Composer({
     <div className={cn("composer relative mx-auto flex w-full max-w-(--chat-max) flex-col gap-2", className)} data-yolo-region="">
       {picker !== null && options.length > 0 && (
         <ul
-          className="suggest material absolute right-0 bottom-full left-0 z-40 mb-2 max-h-80 animate-enter overflow-y-auto rounded-[18px] p-1.5"
+          className="suggest material absolute right-0 bottom-full left-0 z-40 mb-2 max-h-80 animate-enter overflow-y-auto rounded-(--radius-card) p-1.5"
           role="listbox"
           aria-label={PICKER_LABEL[picker.type]}
         >
@@ -417,7 +417,7 @@ export function Composer({
               role="option"
               aria-selected={i === pick}
               ref={i === pick ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
-              className={cn("flex h-8 cursor-pointer items-center gap-3 rounded-[10px] px-2.5 text-sm", i === pick && "on")}
+              className={cn("flex h-8 cursor-pointer items-center gap-3 rounded-(--radius-control) px-2.5 text-sm", i === pick && "on")}
               onMouseEnter={() => setPick(i)}
               onMouseDown={(e) => {
                 e.preventDefault();
@@ -428,7 +428,7 @@ export function Composer({
                 // The kind's glyph in its hue; a person wears a teammate's mark.
                 <span
                   aria-hidden
-                  className="suggest-mark grid w-4 shrink-0 place-items-center font-mono text-[12px] leading-none"
+                  className="suggest-mark grid w-4 shrink-0 place-items-center font-mono text-xs leading-none"
                   style={{ color: suggestionHue(s, kindColour) }}
                 >
                   {s.kind !== null ? kindMark(theme, s.kind) || "●" : s.label === "all" ? "∗" : "◇"}
@@ -447,7 +447,7 @@ export function Composer({
         </ul>
       )}
       {above !== undefined && above !== null && above !== false && (
-        <div className="composer-above relative isolate animate-enter rounded-[20px]">
+        <div className="composer-above relative isolate animate-enter rounded-(--radius-card)">
           <Glass className="liquid-thick" />
           {above}
         </div>
@@ -462,17 +462,16 @@ export function Composer({
       {banner !== undefined && banner !== null && banner !== false && (
         // A pending approval rides on the composer, a card of thicker glass
         // stacked over the capsule.
-        <div className="composer-banner relative isolate animate-enter rounded-[20px] p-1" data-composer-banner="">
+        <div className="composer-banner relative isolate animate-enter rounded-(--radius-card) p-1" data-composer-banner="">
           <Glass className="liquid-thick" />
           {banner}
         </div>
       )}
       <div
         className={cn(
-          // The capsule: regular glass over the timeline. On focus its rim
-          // takes the accent.
-          "composer-box relative isolate z-10 rounded-[22px]",
-          "focus-within:[--glass-rim:color-mix(in_srgb,var(--primary)_60%,transparent)]",
+          // Elevated translucent card over the timeline; styles.css handles
+          // its calm rest rim and gentle focus-within accent halo.
+          "composer-box relative isolate z-10 rounded-(--radius-card)",
           dragging && "[--glass-rim:var(--primary)]",
         )}
         onDragOver={(e) => {
@@ -538,7 +537,7 @@ export function Composer({
         {/* One bar under the text: the room's strip (the mode and the
             agents) leading; the toolbar (the branch and the menu), attach
             and send trailing. */}
-        <div className="composer-bar @container/bar flex items-end gap-2 pr-2 pb-2 pl-2.5">
+        <div className="composer-bar @container/bar flex items-end gap-2 border-hairline/55 border-t px-2.5 pt-1.5 pb-2">
           <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1">
             {strip !== undefined && <div className="composer-strip contents">{strip}</div>}
           </div>

@@ -35,7 +35,7 @@ export interface BarGroup {
 // A tab of the bar: a pill of the selection when it is the open thread.
 const barTab = (on: boolean) =>
   cn(
-    "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] px-2.5 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0",
+    "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-(--radius-control) px-2.5 text-(length:--text-code) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&_svg]:size-3.5 [&_svg]:shrink-0",
     on ? "bg-selected text-foreground" : "text-muted-foreground hover:bg-hover hover:text-foreground",
   );
 
@@ -243,7 +243,7 @@ export const ThreadChip = memo(function ThreadChip({
         title={label !== "" ? `${title} · ${label}` : title}
         data-archive={archive}
         className={cn(
-          "chip group/chip relative flex h-7 max-w-56 cursor-pointer select-none items-center gap-1.5 rounded-[8px] pr-2.5 text-[12.5px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "chip group/chip relative flex h-7 max-w-56 cursor-pointer select-none items-center gap-1.5 rounded-(--radius-control) pr-2.5 text-(length:--text-code) outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           state === null ? "pl-2.5" : "pl-1.5",
           active ? "bg-selected text-foreground" : "hover:bg-hover",
           !active && (unread ? "font-medium text-foreground" : settled ? "text-faint hover:text-foreground" : "text-muted-foreground hover:text-foreground"),
@@ -283,7 +283,7 @@ export const ThreadChip = memo(function ThreadChip({
               } else if (e.key === "Escape") setRenaming(false);
             }}
             onBlur={() => setRenaming(false)}
-            className="w-36 min-w-0 rounded-sm border border-input bg-card px-1 text-[12.5px] outline-none focus:border-primary/50"
+            className="w-36 min-w-0 rounded-sm border border-input bg-card px-1 text-(length:--text-code) outline-none focus:border-primary/50"
           />
         ) : (
           <span className="session-title min-w-0 truncate">{title}</span>

@@ -9,8 +9,11 @@ import { cn } from "../lib/cn";
 import { useRoomLive } from "../live";
 import { Copy, Package, RotateCcw } from "./icons";
 import { Button } from "./kit/button";
-import { CARD } from "./kit/card";
+import { Card } from "./kit/card";
 import { EmptyState } from "./kit/empty";
+import { Select } from "./kit/field";
+import { PanelBar } from "./kit/panel";
+import { Segmented } from "./kit/segmented";
 import { Markdown } from "./Markdown";
 import { covered } from "./PreviewPanel";
 
@@ -205,7 +208,14 @@ export function ArtifactPanel({
   }, [c, sid, id, revision, stateVersion]);
 
   if (summary === null) {
-    return <EmptyState icon={Package} title="No artifacts yet." hint="Ask an agent to build a document, a diagram or a small app. It opens here." />;
+    return (
+      <EmptyState
+        icon={Package}
+        title="No artifacts yet."
+        hint="Ask an agent to build a document, a diagram or a small app. It opens here."
+        className="py-16"
+      />
+    );
   }
 
   const seenProblems = new Set<string>();
@@ -257,55 +267,63 @@ export function ArtifactPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-artifact={summary.id}>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-2 text-xs">
-        {list.length > 1 ? (
-          <select
-            aria-label="Artifact"
-            className="max-w-[10rem] truncate rounded-full border bg-transparent px-2 py-1"
-            value={summary.id}
-            onChange={(e) => selectArtifact(c, sid, e.target.value)}
+      <PanelBar className="h-auto min-h-10 flex-wrap gap-1.5 py-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {list.length > 1 ? (
+            <Select
+              aria-label="Artifact"
+              className="h-7 w-auto min-w-0 max-w-[10rem] truncate text-xs"
+              value={summary.id}
+              onChange={(e) => selectArtifact(c, sid, e.target.value)}
+            >
+              {list.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title}
+                </option>
+              ))}
+            </Select>
+          ) : (
+            <span className="max-w-[10rem] truncate font-medium text-foreground">{here?.title || summary.title}</span>
+          )}
+          <Select
+            aria-label="Revision"
+            className="h-7 w-auto min-w-0 max-w-[9rem] text-xs"
+            value={revision}
+            onChange={(e) => setPinned(Number(e.target.value) === current ? null : Number(e.target.value))}
           >
-            {list.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.title}
+            {[...revisions].reverse().map((r) => (
+              <option key={r.revision} value={r.revision}>
+                {revisionLabel(r, current)}
               </option>
             ))}
-          </select>
-        ) : (
-          <span className="max-w-[10rem] truncate font-medium text-foreground">{here?.title || summary.title}</span>
-        )}
-        <select
-          aria-label="Revision"
-          className="rounded-full border bg-transparent px-2 py-1"
-          value={revision}
-          onChange={(e) => setPinned(Number(e.target.value) === current ? null : Number(e.target.value))}
-        >
-          {[...revisions].reverse().map((r) => (
-            <option key={r.revision} value={r.revision}>
-              {revisionLabel(r, current)}
-            </option>
-          ))}
-          {revisions.length === 0 && <option value={revision}>{`r${revision}`}</option>}
-        </select>
-        {revision !== current && (
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => void restore()}>
-            <RotateCcw aria-hidden /> Restore
-          </Button>
-        )}
-        <div className="ml-auto flex items-center gap-1">
-          <Button size="xs" variant="ghost-muted" disabled={files === null} onClick={download}>Download source</Button>
-          {tabs.map((t) => (
-            <Button key={t.v} size="xs" variant="ghost-muted" aria-pressed={view === t.v} onClick={() => setView(t.v)}>
-              {t.label}
+            {revisions.length === 0 && <option value={revision}>{`r${revision}`}</option>}
+          </Select>
+          {revision !== current && (
+            <Button size="xs" variant="outline" disabled={busy} onClick={() => void restore()}>
+              <RotateCcw aria-hidden /> Restore
             </Button>
-          ))}
+          )}
         </div>
-      </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <Button size="xs" variant="ghost-muted" disabled={files === null} onClick={download}>
+            Download source
+          </Button>
+          <Segmented
+            label="Artifact view"
+            size="sm"
+            role="tablist"
+            equal={false}
+            value={view}
+            onChange={setView}
+            options={tabs.map((t) => ({ value: t.v, label: t.label }))}
+          />
+        </div>
+      </PanelBar>
       {files === null ? (
-        <p className="px-3 py-6 text-center text-faint text-xs">Loading…</p>
+        <p className="px-3.5 py-6 text-center text-faint text-xs">Loading…</p>
       ) : view === "preview" ? (
         summary.kind === "markdown" ? (
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
             <Markdown text={entryText(files.files, files.info.entrypoint)} />
           </div>
         ) : (
@@ -330,7 +348,7 @@ export function ArtifactPanel({
         )
       ) : view === "source" ? (
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex shrink-0 items-center gap-1 overflow-x-auto px-3 pb-1">
+          <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-hairline border-b px-3.5 py-1.5">
             {files.files.map((f) => (
               <Button key={f.path} size="xs" variant="ghost-muted" aria-pressed={f.path === sourceFile} onClick={() => setSource(f.path)}>
                 {fileName(f.path)}
@@ -340,15 +358,15 @@ export function ArtifactPanel({
               <Copy aria-hidden /> Copy
             </Button>
           </div>
-          <pre className={cn("min-h-0 flex-1 overflow-auto px-3 pb-3 font-mono text-xs leading-relaxed")}>{text}</pre>
+          <pre className={cn("min-h-0 flex-1 overflow-auto px-3.5 py-3 font-mono text-(length:--text-code) text-foreground leading-relaxed")}>{text}</pre>
         </div>
       ) : (
-        <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-3 text-xs" data-artifact-errors="">
+        <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3.5 py-3 text-xs" data-artifact-errors="">
           {found.map((d, i) => (
-            <li key={i} className={cn(CARD, "px-3 py-2")}>
+            <Card as="li" key={i} className="px-3 py-2">
               {d.file !== "" && <p className="font-mono text-muted-foreground">{`${d.file}:${d.line}:${d.column}`}</p>}
               <p className="whitespace-pre-wrap text-destructive-foreground">{d.message}</p>
-            </li>
+            </Card>
           ))}
         </ul>
       )}

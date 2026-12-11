@@ -8,6 +8,9 @@ import { mayAnswer } from "./ApprovalCard";
 import { Check, MessageCircleQuestion } from "./icons";
 import { Kbd } from "./kit/badge";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
+import { Input } from "./kit/field";
+import { SectionHeading } from "./kit/panel";
 
 // An agent's question (an approval of kind "question": Claude's
 // AskUserQuestion, Codex's request_user_input, a Pi select): each question
@@ -61,12 +64,12 @@ export function QuestionCard({
   };
 
   return (
-    <div
+    <Card
       ref={root}
       role="group"
       aria-label={`${a.agent} asks`}
       tabIndex={-1}
-      className={cn("question-card card flex flex-col gap-3 rounded-2xl bg-surface-1 px-3.5 pt-3 pb-2.5 outline-none ring-1 ring-hairline", className)}
+      className={cn("question-card flex flex-col gap-3 px-3.5 pt-3 pb-2.5 outline-none", className)}
       data-approval={a.id}
       data-question=""
       onKeyDown={onKey}
@@ -88,11 +91,11 @@ export function QuestionCard({
             <fieldset key={q.id} className="question flex min-w-0 flex-col gap-1.5" data-active={qi === card.active ? "" : undefined}>
               <legend className="mb-1.5 flex w-full min-w-0 flex-col gap-1">
                 {q.header !== undefined && q.header !== "" && (
-                  <span className="question-header w-fit rounded-full bg-hover px-2 py-px font-medium text-2xs text-muted-foreground uppercase tracking-wide">
+                  <SectionHeading as="div" className="question-header">
                     {q.header}
-                  </span>
+                  </SectionHeading>
                 )}
-                <span className="question-text text-pretty font-medium text-[13px] text-foreground">{q.text}</span>
+                <span className="question-text text-pretty font-medium text-sm text-foreground">{q.text}</span>
               </legend>
               <div role={many ? "group" : "radiogroup"} aria-label={q.text} className="flex flex-col gap-1">
                 {(q.options ?? []).map((o, i) => {
@@ -105,7 +108,7 @@ export function QuestionCard({
                       aria-checked={on}
                       data-option={o.label}
                       className={cn(
-                        "question-option flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-[10px] px-2.5 py-1 text-left outline-none ring-1 transition-colors focus-visible:ring-ring",
+                        "question-option flex w-full min-w-0 cursor-pointer items-start gap-2.5 rounded-(--radius-control) px-2.5 py-1 text-left outline-none ring-1 transition-colors focus-visible:ring-ring",
                         on ? "bg-selected ring-primary/60" : "ring-hairline hover:bg-hover",
                       )}
                       onClick={() => setCard((s) => ({ ...pickAt({ ...s, active: qi }, qs, qi, i) }))}
@@ -114,14 +117,14 @@ export function QuestionCard({
                         aria-hidden
                         className={cn(
                           "mt-0.5 flex size-3.5 shrink-0 items-center justify-center border",
-                          many ? "rounded-[4px]" : "rounded-full",
+                          many ? "rounded-sm" : "rounded-full",
                           on ? "border-primary bg-primary text-primary-foreground" : "border-hairline-strong",
                         )}
                       >
                         {on && (many ? <Check className="size-2.5" weight="bold" /> : <span className="size-1.5 rounded-full bg-current" />)}
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-[13px] text-foreground">{o.label}</span>
+                        <span className="text-sm text-foreground">{o.label}</span>
                         {o.description !== undefined && o.description !== "" && (
                           <span className="text-pretty text-muted-foreground text-xs">{o.description}</span>
                         )}
@@ -132,9 +135,9 @@ export function QuestionCard({
                 })}
               </div>
               {(q.other === true || (q.options ?? []).length === 0) && (
-                <input
+                <Input
                   type="text"
-                  className="question-other h-8 w-full min-w-0 rounded-[10px] bg-hover px-2.5 text-[13px] text-foreground outline-none ring-1 ring-hairline placeholder:text-faint focus-visible:ring-ring"
+                  className="question-other min-w-0"
                   placeholder={(q.options ?? []).length === 0 ? "Your answer…" : "Other…"}
                   aria-label={`Other answer: ${q.text}`}
                   value={card.draft.other[q.id] ?? ""}
@@ -167,7 +170,7 @@ export function QuestionCard({
           Submit
         </Button>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -175,7 +178,7 @@ export function QuestionCard({
 // on: "You answered: Post as comments".
 export function AnsweredLine({ agent, text, onDismiss }: { agent: string; text: string; onDismiss: () => void }) {
   return (
-    <div className="question-answered flex min-w-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-xs" data-answered="">
+    <div className="question-answered flex min-w-0 items-center gap-2 rounded-(--radius-card) px-3.5 py-2 text-xs" data-answered="">
       <Check aria-hidden className="size-3.5 shrink-0 text-success-foreground" />
       <span className="min-w-0 truncate text-muted-foreground">
         <span className="font-mono">{agentName(agent)}</span> · <span className="text-foreground">{text}</span>

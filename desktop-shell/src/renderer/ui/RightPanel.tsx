@@ -49,6 +49,7 @@ import { Button } from "./kit/button";
 import { PathTail } from "./kit/path";
 import { Confirm } from "./kit/dialog";
 import { EmptyState } from "./kit/empty";
+import { PanelBar } from "./kit/panel";
 import { WorkGraph } from "./graph/WorkGraph";
 
 // The side panel's views, each a pane of the room's layout (layout/):
@@ -70,8 +71,8 @@ export const TAB_ICONS: Record<Panel, IconType> = {
   preview: MonitorPlay,
 };
 
-function Empty({ children }: { children: React.ReactNode }) {
-  return <p className="empty text-balance px-8 py-16 text-center text-faint text-sm">{children}</p>;
+function Empty({ icon, title, children }: { icon: IconType; title: string; children: string }) {
+  return <EmptyState icon={icon} title={title} hint={children} className="py-16" />;
 }
 
 // How long the Undo of a revert stays.
@@ -117,20 +118,27 @@ function FileSection({
     if (focus) ref.current?.scrollIntoView({ block: "start" });
   }, [focus]);
   return (
-    <div ref={ref} className="file border-hairline border-b last:border-b-0">
-      <div className="file-head group/head sticky top-0 z-10 flex h-9 items-center bg-background pr-2 transition-colors hover:bg-[color-mix(in_srgb,var(--hover),var(--background))]">
+    <div ref={ref} className="file mb-2.5 overflow-clip rounded-(--radius-card) border border-hairline bg-surface-1/50 shadow-card last:mb-0">
+      <div
+        className={cn(
+          "file-head group/head sticky top-0 z-10 flex h-9 items-center bg-surface-1 pr-1.5 transition-colors hover:bg-surface-2/80",
+          open && "border-hairline border-b",
+        )}
+      >
         <button
           type="button"
-          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 pl-3.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 pl-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           aria-expanded={open}
           onClick={onToggle}
         >
-          <ChevronRight className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")} />
+          <ChevronRight className={cn("size-3 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")} />
           <FileText className="size-3.5 shrink-0 text-info-foreground" />
           <PathTail path={f.path} className="file-path flex-1 text-xs" />
           <FileLang path={f.path} />
-          <span className="del font-mono text-diff-deletion-foreground text-xs tabular-nums">−{f.removed}</span>
-          <span className="add font-mono text-diff-addition-foreground text-xs tabular-nums">+{f.added}</span>
+          <span className="flex shrink-0 items-center gap-1 font-mono text-2xs tabular-nums">
+            <span className="del text-diff-deletion-foreground">−{f.removed}</span>
+            <span className="add text-diff-addition-foreground">+{f.added}</span>
+          </span>
         </button>
         {onRevert !== null && (
           <Button
@@ -147,10 +155,10 @@ function FileSection({
   );
 }
 
-// The language of a changed file, in faint mono.
+// The language of a changed file, in a subtle pill.
 function FileLang({ path }: { path: string }) {
   const lang = langOf(path);
-  return lang === null ? null : <span className="file-lang font-mono text-3xs text-faint">{langName(lang)}</span>;
+  return lang === null ? null : <span className="file-lang shrink-0 rounded bg-hover px-1 py-0.5 font-mono text-3xs text-faint leading-none">{langName(lang)}</span>;
 }
 
 function Changes({
@@ -176,7 +184,7 @@ function Changes({
   const allClosed = files !== null && files.length > 0 && files.every((f) => closed[f.path] === true);
   return (
     <section aria-label="Changes" className="flex min-h-0 flex-1 flex-col">
-      <div className="panel-tools flex h-10 shrink-0 items-center gap-2 border-hairline border-b px-3.5 text-xs">
+      <PanelBar className="justify-start">
         <span className="font-medium text-foreground">All changes</span>
         {files !== null && files.length > 0 && (
           <span className="font-mono tabular-nums">
@@ -208,9 +216,9 @@ function Changes({
             <RefreshCw />
           </Button>
         </div>
-      </div>
+      </PanelBar>
       <SplitAllowed.Provider value={wide}>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
           {files?.length === 0 && (
             <EmptyState icon={FileDiff} title="No changes yet." hint="Files an agent edits show here with their diff." className="py-16" />
           )}
@@ -343,12 +351,16 @@ export function PanelPane({
       {panel === "preview" ? (
         // A dev server belongs to the project, not to one thread.
         c.project === undefined ? (
-          <Empty>The preview shows for a project on this computer.</Empty>
+          <Empty icon={MonitorPlay} title="Preview unavailable">
+            The preview shows for a project on this computer.
+          </Empty>
         ) : (
           <PreviewPanel key={open?.id ?? ""} api={c.project} bridge={bridge} />
         )
       ) : open === undefined ? (
-        <Empty>Open a thread to see its changes, tasks and agents.</Empty>
+        <Empty icon={FileDiff} title="No thread open">
+          Open a thread to see its changes, tasks and agents.
+        </Empty>
       ) : panel === "changes" ? (
         <Changes files={files} focus={focus} wide={wide} onRefresh={onRefresh} revert={revertWith(c, projectKey, open.id, onRefresh)} />
       ) : panel === "graph" ? (
@@ -403,7 +415,9 @@ export function PanelPane({
         <BrowserPanel key={open.id} c={c} bridge={bridge} sid={open.id} roster={state.roster[open.id] ?? NO_ROSTER} theme={state.theme} onError={onError} />
       ) : panel === "artifacts" ? (
         !serves(c, "Artifacts") ? (
-          <Empty>This Deck version does not support artifacts. Update its engine to view them.</Empty>
+          <Empty icon={Package} title="Artifacts unavailable">
+            This Deck version does not support artifacts. Update its engine to view them.
+          </Empty>
         ) : (
           <ArtifactPanel key={open.id} c={c} bridge={bridge} sid={open.id} onError={onError} onInfo={onInfo} />
         )
@@ -411,7 +425,9 @@ export function PanelPane({
         <RoomHighlights key={open.id} c={c} sid={open.id} projectKey={projectKey} approvals={state.approvals.filter((a) => a.session_id === open.id)} onOpenTasks={() => onPanel("tasks")} />
       ) : panel === "work" ? (
         c.project === undefined || !serves(c, "Work") ? (
-          <Empty>Worktrees and capsules show for a project on this computer.</Empty>
+          <Empty icon={GitBranch} title="Work unavailable">
+            Worktrees and capsules show for a project on this computer.
+          </Empty>
         ) : (
           <WorkPanel
             key={open.id}
@@ -425,7 +441,9 @@ export function PanelPane({
         )
       ) : panel === "agents" ? (
         c.project === undefined ? (
-          <Empty>The agents tree shows for a project on this computer.</Empty>
+          <Empty icon={Network} title="Agents unavailable">
+            The agents tree shows for a project on this computer.
+          </Empty>
         ) : (
           <AgentsTree crew={crew} at={crewAt} theme={state.theme} roster={state.roster[open.id]} />
         )

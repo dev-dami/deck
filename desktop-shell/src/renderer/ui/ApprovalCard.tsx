@@ -5,6 +5,7 @@ import { cn } from "../lib/cn";
 import { DiffView } from "./DiffView";
 import { ShieldQuestion } from "./icons";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 
 // "You may answer.", "You and vps may answer.", "You, vps and lab may answer."
 export function mayAnswer(who: readonly string[]): string {
@@ -41,10 +42,10 @@ export function ApprovalCard({
 }) {
   const command = a.kind === "command";
   return (
-    <div
+    <Card
       role="group"
       aria-label={kindLabel(a)}
-      className={cn("approval card flex flex-col gap-2.5 rounded-2xl bg-surface-1 px-3.5 pt-3 pb-2.5 ring-1 ring-hairline", className)}
+      className={cn("approval flex flex-col gap-2.5 px-3.5 pt-3 pb-2.5", className)}
       data-approval={a.id}
     >
       <span className="approval-head flex w-full min-w-0 items-baseline gap-2 text-xs">
@@ -60,16 +61,16 @@ export function ApprovalCard({
           </span>
         )}
       </span>
-      <div className="flex max-h-40 min-w-0 gap-2 overflow-auto rounded-lg bg-hover px-3 py-2">
+      <div className="flex max-h-40 min-w-0 gap-2 overflow-auto rounded-(--radius-control) bg-hover px-3 py-2">
         {command && (
-          <span aria-hidden className="shrink-0 font-mono text-code text-faint">
+          <span aria-hidden className="shrink-0 font-mono text-(length:--text-code) text-faint">
             $
           </span>
         )}
-        <code className="approval-what block min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-code text-foreground">{approvalSummary(a)}</code>
+        <code className="approval-what block min-w-0 flex-1 whitespace-pre-wrap break-all font-mono text-(length:--text-code) text-foreground">{approvalSummary(a)}</code>
       </div>
       {a.diff !== undefined && a.diff !== "" && (
-        <div className="max-h-60 overflow-auto rounded-xl ring-1 ring-hairline">
+        <div className="max-h-60 overflow-auto rounded-(--radius-control) ring-1 ring-hairline">
           <DiffView diff={a.diff} truncated={a.diff_truncated} numbered />
         </div>
       )}
@@ -89,6 +90,6 @@ export function ApprovalCard({
           </Button>
         ))}
       </div>
-    </div>
+    </Card>
   );
 }

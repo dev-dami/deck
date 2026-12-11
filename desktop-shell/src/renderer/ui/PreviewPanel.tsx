@@ -6,7 +6,9 @@ import { type DetectedPort, portLabel } from "../ports";
 import type { ProjectApi } from "../project";
 import { Button } from "./kit/button";
 import { EmptyState } from "./kit/empty";
+import { Input, Select } from "./kit/field";
 import { MenuItem, Popover } from "./kit/menu";
+import { PanelBar } from "./kit/panel";
 import { segmentItem, segmentTrack } from "./kit/segmented";
 import { portFrom, setPreviewTarget, useOpenPorts, usePreviewTarget } from "./usePorts";
 
@@ -213,7 +215,7 @@ export function PreviewPanel({ api, bridge }: { api: ProjectApi; bridge: DeckBri
   };
   return (
     <section aria-label="Preview" className="preview flex min-h-0 flex-1 flex-col">
-      <div className="panel-tools flex h-11 shrink-0 items-center gap-1 border-hairline border-b px-2 text-xs">
+      <PanelBar className="justify-start gap-1">
         <Button variant="ghost-muted" size="icon-xs" aria-label="Back" title="Back" disabled={state?.canBack !== true} onClick={() => void bridge.previewNav({ action: "back" })}>
           <ArrowLeft />
         </Button>
@@ -230,15 +232,15 @@ export function PreviewPanel({ api, bridge }: { api: ProjectApi; bridge: DeckBri
         <Button variant="ghost-muted" size="icon-xs" aria-label="Reload" title="Reload" onClick={() => void bridge.previewNav({ action: "reload" })}>
           <RefreshCw className={cn(state?.loading === true && "animate-spin")} />
         </Button>
-        {/* The address: a recessed capsule, as Safari draws it. */}
+        {/* The address: a recessed field well. */}
         <div
-          className="mx-1 flex h-7 min-w-0 flex-1 items-center rounded-full bg-hover font-mono text-2xs ring-1 ring-hairline transition-shadow focus-within:ring-2 focus-within:ring-ring"
+          className="field mx-1 flex h-7 min-w-0 flex-1 items-center rounded-(--radius-control) border border-hairline bg-hover font-mono text-2xs transition-[border-color,background-color,box-shadow] hover:border-hairline-strong focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-ring"
           title={state?.title || shown}
         >
           {ports.length > 1 ? (
-            <select
+            <Select
               aria-label="Port"
-              className="h-full shrink-0 cursor-pointer rounded-l-full bg-transparent pl-3 text-muted-foreground outline-none"
+              className="h-full w-auto shrink-0 rounded-none border-0 bg-transparent pr-2 pl-2.5 font-mono text-2xs text-muted-foreground hover:border-transparent focus-visible:ring-0"
               value={ports.find((p) => samePort(url, p.port))?.port}
               onChange={(e) => {
                 const p = ports.find((x) => x.port === Number(e.currentTarget.value));
@@ -250,13 +252,13 @@ export function PreviewPanel({ api, bridge }: { api: ProjectApi; bridge: DeckBri
                   {hostOf(p.url)}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : (
-            <span className="preview-host shrink-0 pl-3 text-muted-foreground">{hostOf(shown)}</span>
+            <span className="preview-host shrink-0 pl-2.5 text-muted-foreground">{hostOf(shown)}</span>
           )}
-          <input
+          <Input
             aria-label="Path"
-            className="h-full min-w-0 flex-1 bg-transparent pr-3 text-foreground outline-none"
+            className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-1 pr-2.5 font-mono text-2xs text-foreground hover:border-transparent focus-visible:ring-0"
             value={path}
             spellCheck={false}
             onChange={(e) => setPath(e.currentTarget.value)}
@@ -269,8 +271,8 @@ export function PreviewPanel({ api, bridge }: { api: ProjectApi; bridge: DeckBri
         <Button variant="ghost-muted" size="icon-xs" aria-label="Open in browser" title="Open in browser" onClick={() => openInBrowser(shown)}>
           <ExternalLink />
         </Button>
-      </div>
-      <div className="flex h-10 shrink-0 items-center gap-2 border-hairline border-b px-2.5">
+      </PanelBar>
+      <PanelBar className="justify-start">
         <div className={segmentTrack()} role="group" aria-label="Device width">
           {DEVICES.map((d) => (
             <button
@@ -285,7 +287,7 @@ export function PreviewPanel({ api, bridge }: { api: ProjectApi; bridge: DeckBri
           ))}
         </div>
         {zoom < 1 && <span className="ml-auto font-mono text-2xs text-faint tabular-nums">{Math.round(zoom * 100)}%</span>}
-      </div>
+      </PanelBar>
       <div ref={frame} className="flex min-h-0 flex-1 justify-center bg-surface-1">
         <div ref={box} className="preview-box h-full bg-background" style={{ width }} data-preview={url}>
           {refused && <p className="px-4 py-16 text-center text-muted-foreground text-sm">Deck cannot show this address.</p>}

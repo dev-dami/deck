@@ -65,8 +65,11 @@ export function Popover({
     const fit = () => {
       popup.style.transform = "";
       const r = popup.getBoundingClientRect();
+      // Account for entrance scale animations: use the unscaled offsetWidth
+      // so the final resting edge stays inside the viewport.
+      const right = r.left + Math.max(r.width, popup.offsetWidth);
       const room = document.documentElement.clientWidth - EDGE;
-      const dx = r.right > room ? room - r.right : r.left < EDGE ? EDGE - r.left : 0;
+      const dx = right > room ? room - right : r.left < EDGE ? EDGE - r.left : 0;
       if (dx !== 0) popup.style.transform = `translateX(${Math.max(dx, EDGE - r.left)}px)`;
     };
     fit();

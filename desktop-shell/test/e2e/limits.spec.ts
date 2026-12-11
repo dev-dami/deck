@@ -128,7 +128,7 @@ test("an agent waiting for its reset: the banner counts down, Resume now resumes
   await openFolder(page);
   await sidebar(page).getByRole("button", { name: "Fix the pairing lockout", exact: true }).click();
   const banner = page.locator("[data-wait-banner]");
-  await expect(banner).toContainText(/claude-1 · Waiting for reset · \d{1,2}:\d{2}\s?[AP]M \(in 2h 13m\)/);
+  await expect(banner).toContainText(/claude-1 · Waiting for reset · (?:[A-Z][a-z]{2}\s)?\d{1,2}:\d{2}\s?[AP]M \(in 2h 13m\)/);
   // The lane chip shows the wait; Codex's quota is low.
   await expect(page.locator('[data-lane] [data-quota="waiting"]')).toHaveCount(1);
   await expect(page.locator('[data-lane="agent:codex-1"] [data-quota="ok"]')).toBeVisible();

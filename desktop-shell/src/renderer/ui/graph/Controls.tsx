@@ -8,6 +8,7 @@ import { cn } from "../../lib/cn";
 import { HISTORY_KINDS, type HistoryFilter, type HistoryFilterKind, type HistoryGraph } from "../../workHistory";
 import { Check, ChevronDown, FrameCorners, Minus, Plus } from "../icons";
 import { Button } from "../kit/button";
+import { Select } from "../kit/field";
 import { MenuItem, MenuSeparator, Popover } from "../kit/menu";
 import { segmentItem, segmentTrack } from "../kit/segmented";
 import { hueOf } from "./Nodes";
@@ -308,9 +309,9 @@ export function HistoryFilters({
     >
       <Choice label="Threads" all="All threads" items={threads} picked={filter.threads} onPick={(threads) => set({ threads })} />
       <Choice label="Agents" all="All agents" items={agents} picked={filter.agents} onPick={(agents) => set({ agents })} />
-      <select
+      <Select
         aria-label="Time range"
-        className={cn(pill, "appearance-none bg-transparent text-foreground")}
+        className={cn(pill, "w-auto appearance-none border-0 bg-transparent pr-3 text-foreground")}
         value={range}
         onChange={(e) => {
           const i = Number(e.target.value);
@@ -324,7 +325,7 @@ export function HistoryFilters({
             {r.label}
           </option>
         ))}
-      </select>
+      </Select>
       <div className={segmentTrack()} role="group" aria-label="Show">
         {HISTORY_KINDS.map((k) => (
           <button

@@ -17,7 +17,7 @@ import {
   type ThemeInfo,
   TRANSLUCENCIES,
 } from "../themes";
-import { segmentItem, segmentTrack } from "./kit/segmented";
+import { Segmented } from "./kit/segmented";
 import { small, ThemeGrid, useBoxSize, useMiniPrint } from "./ThemeCard";
 
 // Settings > Appearance's look: a live preview of the window, the three
@@ -31,11 +31,11 @@ export function LookEditor({ p }: { p: Prefs }) {
   const tokens = useMemo(() => readTokens(), [look]);
   const pick = (a: Partial<Aspects>) => setPrefs(a);
   return (
-    <div className="flex flex-col gap-5 py-4">
+    <div className="flex flex-col gap-5 px-4 py-4">
       <LookPreview look={look} tokens={tokens} sidebar={p.sidebarSide} wallpaper={p.wallpaper} material={p.material} />
       <ThemeGrid look={p} />
       <div className="flex flex-col">
-        <h3 className="pb-1 text-[13px]">Mix your own</h3>
+        <h3 className="pb-1 text-sm">Mix your own</h3>
         <Aspect title="Colours" hint={THEMES.find((t) => t.id === p.palette)?.label}>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Colours">
             {THEMES.map((t) => (
@@ -171,22 +171,13 @@ function Knob<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <div className={cn(segmentTrack(), "inline-grid auto-cols-fr grid-flow-col", disabled && "opacity-50")} role="radiogroup" aria-label={label} aria-disabled={disabled}>
-      {choices.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          role="radio"
-          aria-checked={value === c.id}
-          disabled={disabled}
-          title={c.line}
-          onClick={() => onChange(c.id)}
-          className={cn(segmentItem({ on: value === c.id }), disabled && "cursor-default")}
-        >
-          {c.label}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label={label}
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      options={choices.map((c) => ({ value: c.id, label: c.label, title: c.line }))}
+    />
   );
 }
 
@@ -323,8 +314,8 @@ function LookPreview({ look, tokens, sidebar, wallpaper, material }: { look: Loo
           </h4>
           <span className="h-2 w-11/12 rounded-full bg-hairline-strong" />
           <span className="h-2 w-3/4 rounded-full bg-hairline-strong" />
-          <span className="self-end rounded-[14px_14px_4px_14px] bg-bubble px-2.5 py-1 text-[11px] text-foreground">Ship it</span>
-          <div className="liquid mt-auto flex h-8 items-center rounded-full pr-1 pl-3 text-[11px] text-faint">
+          <span className="self-end rounded-[14px_14px_4px_14px] bg-bubble px-2.5 py-1 text-2xs text-foreground">Ship it</span>
+          <div className="liquid mt-auto flex h-8 items-center rounded-full pr-1 pl-3 text-2xs text-faint">
             Message the crew
             <span className="liquid-tint ml-auto size-6 rounded-full" />
           </div>
@@ -357,7 +348,7 @@ function SmokePreview({ sidebar }: { sidebar: SidebarSide }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col items-center justify-center gap-2 px-[14%]">
         <h4 className="w-full truncate font-medium text-foreground text-sm">What should we build?</h4>
-        <div className="liquid flex h-9 w-full items-end rounded-[7px] p-1.5 text-[10px] text-faint">
+        <div className="liquid flex h-9 w-full items-end rounded-[7px] p-1.5 text-3xs text-faint">
           <span className="mb-auto">Ask anything</span>
           <span className="ml-auto size-4 rounded-full bg-foreground/80" />
         </div>
@@ -377,7 +368,7 @@ function SmokePreview({ sidebar }: { sidebar: SidebarSide }) {
           </div>
           <div className={card}>
             <span className="text-[8px] text-muted-foreground">Usage</span>
-            <span className="font-medium text-[11px] text-foreground leading-none">42%</span>
+            <span className="font-medium text-2xs text-foreground leading-none">42%</span>
           </div>
           <div className={cn(card, "col-span-2")}>
             <span className="text-[8px] text-muted-foreground">In progress</span>
@@ -385,7 +376,7 @@ function SmokePreview({ sidebar }: { sidebar: SidebarSide }) {
           </div>
           <div className={card}>
             <span className="text-[8px] text-muted-foreground">This month</span>
-            <span className="font-medium text-[11px] text-primary leading-none">36</span>
+            <span className="font-medium text-2xs text-primary leading-none">36</span>
           </div>
         </div>
       </div>

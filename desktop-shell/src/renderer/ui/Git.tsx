@@ -19,7 +19,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "../lib/cn";
 import type { GitStatus, ProjectApi, PullRequest } from "../project";
 import { Button } from "./kit/button";
-import { Dialog, fieldClass } from "./kit/dialog";
+import { Dialog } from "./kit/dialog";
+import { Input, Textarea } from "./kit/field";
 import { MenuItem, MenuLabel, MenuSeparator, Popover } from "./kit/menu";
 
 // The project's work tree, refreshed every so often, after each action and
@@ -126,7 +127,7 @@ export function BranchPicker({ git, project, onError }: { git: Git; project: Pro
           aria-label="Find or create a branch"
           placeholder="Find or create a branch…"
           value={q}
-          className="h-8 w-full rounded-[9px] bg-transparent px-2 text-sm outline-none transition-shadow placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-8 w-full rounded-(--radius-control) bg-transparent px-2 text-sm outline-none transition-shadow placeholder:text-faint focus-visible:ring-2 focus-visible:ring-ring"
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== "Enter") return;
@@ -186,13 +187,13 @@ function CommitDialog({ dirty, onCommit, onClose }: { dirty: number; onCommit: (
         </>
       }
     >
-      <textarea
+      <Textarea
         autoFocus
         aria-label="Commit message"
         placeholder="Describe the change"
         rows={4}
         value={msg}
-        className={cn(fieldClass, "resize-none")}
+        className="resize-none"
         onChange={(e) => setMsg(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ok) onCommit(msg, false);
@@ -237,13 +238,13 @@ function PRDialog({
         </>
       }
     >
-      <input autoFocus aria-label="Title" placeholder="Title" value={title} className={fieldClass} onChange={(e) => setTitle(e.target.value)} />
-      <textarea
+      <Input autoFocus aria-label="Title" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <Textarea
         aria-label="Description"
         placeholder="What changed and why"
         rows={6}
         value={body}
-        className={cn(fieldClass, "resize-none")}
+        className="resize-none"
         onChange={(e) => setBody(e.target.value)}
       />
     </Dialog>
@@ -330,7 +331,7 @@ export function GitActions({
             className="flex h-7 items-center gap-1 rounded-full px-2 text-xs tabular-nums outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
             title={`${pr.title}${checks === null ? "" : ` · ${checks.label}`}`}
           >
-            {pr.state === "MERGED" ? <GitMerge className="size-3.5 text-[#a371f7]" /> : <GitPullRequest className={cn("size-3.5", checks?.className ?? "text-success-foreground")} />}
+            {pr.state === "MERGED" ? <GitMerge className="size-3.5 text-merged" /> : <GitPullRequest className={cn("size-3.5", checks?.className ?? "text-success-foreground")} />}
             #{pr.number}
           </a>
         )}
@@ -344,7 +345,7 @@ export function GitActions({
           trigger={
             <div className="flex items-center">
               {next !== null && (
-                <Button variant="ghost" size="sm" className="gap-1.5 rounded-r-[6px] px-2.5 font-normal" disabled={busy} onClick={next.run}>
+                <Button variant="ghost" size="sm" className="gap-1.5 rounded-r-(--control-radius) px-2.5 font-normal" disabled={busy} onClick={next.run}>
                   {busy ? <Loader2 className="animate-spin" /> : next.icon}
                   <span className="sr-only @3xl/top:not-sr-only">{busy ? git.working : next.label}</span>
                 </Button>
@@ -353,7 +354,7 @@ export function GitActions({
               <Button
                 variant="ghost-muted"
                 size="sm"
-                className={cn("gap-1.5 font-normal", next !== null ? "rounded-l-[6px] px-1.5" : "px-2.5")}
+                className={cn("gap-1.5 font-normal", next !== null ? "rounded-l-(--control-radius) px-1.5" : "px-2.5")}
                 aria-label="Git actions"
                 aria-expanded={menu}
                 aria-pressed={menu}

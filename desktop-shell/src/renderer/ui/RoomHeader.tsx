@@ -353,7 +353,7 @@ export function RoomHeader({
                   } else if (e.key === "Escape") setRenaming(false);
                 }}
                 onBlur={() => setRenaming(false)}
-                className="h-5 min-w-0 flex-1 rounded-md border border-input bg-card px-1 font-semibold text-sm outline-none focus:border-primary/50 focus:ring-[3px] focus:ring-ring"
+                className="h-5 min-w-0 flex-1 rounded-(--radius-control) border border-input bg-card px-1 font-semibold text-sm outline-none focus:border-primary/50 focus:ring-[3px] focus:ring-ring"
               />
             ) : (
               <h1

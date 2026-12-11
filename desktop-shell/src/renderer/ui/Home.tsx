@@ -6,6 +6,7 @@ import { cn } from "../lib/cn";
 import { useNow } from "../limitsState";
 import type { ProjectApi, Usage, UsageDay, UsageLimit } from "../project";
 import { BarChart3, Calendar, Clock, Gauge, Loader2, ShieldQuestion } from "./icons";
+import { Card } from "./kit/card";
 import { Tick } from "./kit/motion";
 import { compact, dollars } from "./Usage";
 
@@ -57,13 +58,13 @@ export function Home({ api, sessions, onOpen }: HomeProps) {
 
 function HomeCard({ title, icon, className, children }: { title: string; icon: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <div className={cn("home-card liquid flex min-w-0 flex-col gap-2.5 rounded-(--radius) p-3", className)} role="group" aria-label={title}>
+    <Card className={cn("home-card liquid flex flex-col gap-2.5 bg-(--glass-fill) p-3 ring-0", className)} role="group" aria-label={title}>
       <h3 className="flex items-center gap-1.5 font-normal text-muted-foreground text-xs [&>svg]:size-3.5 [&>svg]:shrink-0">
         {icon}
         {title}
       </h3>
       {children}
-    </div>
+    </Card>
   );
 }
 
@@ -227,12 +228,12 @@ function Recent({
             <li key={s.id}>
               <button
                 type="button"
-                className="home-row grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-(--control-radius) px-1.5 py-1 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover"
+                className="home-row grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2.5 rounded-(--radius-control) px-1.5 py-1 text-left outline-none transition-colors hover:bg-hover focus-visible:bg-hover"
                 aria-label={`Open ${title}, ${what}`}
                 onClick={() => onOpen(s.id)}
               >
                 {status && s.pending > 0 ? <ShieldQuestion aria-hidden className="size-3 shrink-0 text-warning-foreground" /> : <Dot s={s} />}
-                <span className="truncate text-[13px] text-foreground">{title}</span>
+                <span className="truncate text-sm text-foreground">{title}</span>
                 <span />
                 <span className="truncate text-2xs text-faint">{what}</span>
               </button>

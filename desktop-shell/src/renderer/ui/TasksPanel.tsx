@@ -45,8 +45,10 @@ import { RaceBuilder } from "./RaceBuilder";
 import { Button } from "./kit/button";
 import { PathTail } from "./kit/path";
 import { CARD } from "./kit/card";
+import { Dialog } from "./kit/dialog";
 import { EmptyState } from "./kit/empty";
-import { Dialog, fieldClass } from "./kit/dialog";
+import { Input } from "./kit/field";
+import { SectionHeading } from "./kit/panel";
 import { TaskMark } from "./graph/Nodes";
 import { RoomLevel } from "./LevelPicker";
 
@@ -75,10 +77,9 @@ function Status({ status }: { status: string }) {
 function Section({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
-      <div className="flex min-h-6 items-center justify-between px-1">
-        <h3 className="font-medium text-muted-foreground text-xs">{title}</h3>
-        {action}
-      </div>
+      <SectionHeading as="h3" right={action} className="min-h-6 px-1">
+        {title}
+      </SectionHeading>
       {children}
     </section>
   );
@@ -206,7 +207,7 @@ function TaskCard({
     <li className={cn("board-task", CARD)} data-task={t.id}>
       <button
         type="button"
-        className="flex w-full cursor-pointer items-start gap-2 rounded-xl px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full cursor-pointer items-start gap-2 rounded-(--radius-card) px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -259,12 +260,12 @@ function TaskCard({
       )}
       {steering && (
         <div className="flex items-center gap-2 border-hairline border-t px-3 py-2">
-          <input
+          <Input
             autoFocus
             aria-label={`Steer ${t.id}`}
             placeholder="Tell its agent what to do instead…"
             value={steer}
-            className={cn(fieldClass, "h-8 py-1 text-xs")}
+            className="py-1 text-xs"
             onChange={(e) => setSteer(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && steer.trim() !== "") {
@@ -470,7 +471,7 @@ export function TasksPanel({
                 theme={theme}
                 canJudge={canJudge}
                 side="bottom"
-                className="rounded-[14px] border border-hairline p-2.5"
+                className={cn(CARD, "p-2.5")}
                 onStart={onRace}
               />
             )}

@@ -37,9 +37,9 @@ export function WallpaperPicker({ className }: { className?: string }) {
   };
 
   return (
-    <div className={cn("flex flex-col gap-2.5 py-3", className)}>
+    <div className={cn("flex flex-col gap-2.5 px-4 py-3.5", className)}>
       <div className="space-y-0.5">
-        <h3 className="text-[13px]">Picture</h3>
+        <h3 className="font-medium text-foreground text-sm">Picture</h3>
         <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
           Behind the window and on the first screens, printed through the theme's process. The sheets you read on stay plain.
         </p>

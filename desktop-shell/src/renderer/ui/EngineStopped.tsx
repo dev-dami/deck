@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EngineStop } from "../../shared/bridge";
 import { CircleAlert, RefreshCw } from "./icons";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 
 // In place of the thread when the project's engine stopped by itself: what
 // happened, its last output in a card, and one way back.
@@ -20,12 +21,13 @@ export function EngineStopped({ stop, onRestart }: { stop: EngineStop; onRestart
         </p>
       </div>
       {stop.stderr.length > 0 && (
-        <pre
-          className="engine-log max-h-64 w-full overflow-auto rounded-xl bg-surface-1 px-4 py-3 font-mono text-code text-muted-foreground"
+        <Card
+          as="pre"
+          className="engine-log max-h-64 w-full overflow-auto px-4 py-3 font-mono text-(length:--text-code) text-muted-foreground"
           aria-label="The engine's last output"
         >
           {stop.stderr.join("\n")}
-        </pre>
+        </Card>
       )}
       <Button
         className="self-start"

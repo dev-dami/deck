@@ -15,7 +15,7 @@ import { SETTINGS_SECTIONS, type SettingsSection } from "../ui";
 import { Kbd } from "./kit/badge";
 import { Button } from "./kit/button";
 import { DiffView, LineComments } from "./DiffView";
-import { segmentItem, segmentTrack } from "./kit/segmented";
+import { Segmented } from "./kit/segmented";
 import { Row, Section } from "./kit/settings";
 import { Switch } from "./kit/switch";
 import { PhonePage } from "./Phone";
@@ -26,40 +26,6 @@ import { LookEditor } from "./LookEditor";
 import { WallpaperPicker } from "./WallpaperPicker";
 import { AgentGlyph } from "./Welcome";
 import { AGENT_HELP } from "./landing";
-
-function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-}: {
-  value: T;
-  options: ReadonlyArray<{ value: T; label: string; icon?: ReactNode }>;
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  return (
-    <div
-      className={cn(segmentTrack(), "segmented inline-grid auto-cols-fr grid-flow-col")}
-      role="radiogroup"
-      aria-label={label}
-    >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={segmentItem({ on: value === o.value })}
-        >
-          {o.icon}
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 const set =
   <K extends keyof Prefs>(k: K) =>
@@ -238,11 +204,11 @@ function Accents({ p }: { p: Prefs }) {
                 on && "ring-2 ring-foreground/30 ring-offset-2 ring-offset-background",
               )}
               style={{
-                background: `linear-gradient(180deg, rgb(255 255 255 / 0.38), rgb(255 255 255 / 0) 58%), ${fill}`,
-                boxShadow: "inset 0 0 0 0.5px rgb(0 0 0 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.4)",
+                background: `linear-gradient(180deg, var(--highlight), transparent 58%), ${fill}`,
+                boxShadow: "inset 0 0 0 0.5px var(--hairline-strong), inset 0 1px 0 var(--highlight)",
               }}
             >
-              {on && <span aria-hidden className="size-2 rounded-full bg-white shadow-[0_0_2px_rgb(0_0_0/0.3)]" />}
+              {on && <span aria-hidden className="size-2 rounded-full bg-white shadow-xs" />}
             </button>
           );
         })}
@@ -260,10 +226,10 @@ function Appearance({ p }: { p: Prefs }) {
       <Section title="Theme">
         <LookEditor p={p} />
         {p.process !== "none" && <WallpaperPicker />}
-        <div className="flex flex-col gap-0.5 pt-3">
-          <h3 className="text-[13px]">App icon</h3>
+        <div className="flex flex-col gap-0.5 px-4 py-3.5">
+          <h3 className="font-medium text-foreground text-sm">App icon</h3>
           <p className="text-pretty text-muted-foreground text-xs leading-relaxed">The theme's own, or one you pick.</p>
-          <AppIconPicker className="-mx-3" />
+          <AppIconPicker className="px-0 pt-2 pb-0" />
         </div>
         <Row
           title="Color mode"
@@ -369,12 +335,14 @@ const PREVIEW = [
 function Diffs({ p }: { p: Prefs }) {
   return (
     <Section title="Diffs">
-      <Row
-        title="Diff theme"
-        description="Match app theme takes the window's colours. The others set their own colours for added and removed lines and for code."
-      />
-      <div className="space-y-3 pt-1 pb-4">
-        <div className="-mx-1.5 grid grid-cols-2 gap-1 @lg:grid-cols-3" role="radiogroup" aria-label="Diff theme">
+      <div className="space-y-3 px-4 py-3.5">
+        <div className="space-y-0.5">
+          <h3 className="font-medium text-foreground text-sm">Diff theme</h3>
+          <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
+            Match app theme takes the window's colours. The others set their own colours for added and removed lines and for code.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 @lg:grid-cols-3" role="radiogroup" aria-label="Diff theme">
           {DIFF_THEMES.map((t) => {
             const on = p.diffTheme === t.id;
             return (
@@ -385,13 +353,13 @@ function Diffs({ p }: { p: Prefs }) {
                 aria-checked={on}
                 onClick={() => setPrefs({ diffTheme: t.id })}
                 className={cn(
-                  "flex cursor-pointer items-center gap-2.5 rounded-[10px] p-1.5 pr-2 text-left text-xs outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
+                  "flex cursor-pointer items-center gap-2.5 rounded-(--radius-control) p-1.5 pr-2 text-left text-xs outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring",
                   on && "bg-selected",
                 )}
               >
                 <span
                   aria-hidden
-                  className="flex h-7 w-10 shrink-0 flex-col justify-center gap-[3px] overflow-hidden rounded-[6px] px-1.5 ring-1 ring-hairline"
+                  className="flex h-7 w-10 shrink-0 flex-col justify-center gap-[3px] overflow-hidden rounded-(--control-radius) px-1.5 ring-1 ring-hairline"
                   style={{ background: t.swatch[0] }}
                 >
                   <span className="h-[3px] w-full rounded-full opacity-80" style={{ background: t.swatch[1] }} />
@@ -404,7 +372,7 @@ function Diffs({ p }: { p: Prefs }) {
             );
           })}
         </div>
-        <div className="diff-preview overflow-hidden rounded-[10px] ring-1 ring-hairline" aria-label="Diff theme preview">
+        <div className="diff-preview overflow-hidden rounded-(--radius-card) ring-1 ring-hairline" aria-label="Diff theme preview">
           <LineComments.Provider value={null}>
             <DiffView diff={PREVIEW} numbered path="retry.ts" />
           </LineComments.Provider>
@@ -451,10 +419,10 @@ function Agents({ state, p }: { state: AppState; p: Prefs }) {
       <Section title="Agent kinds">
         {kinds.length === 0 && <Row title="No agents" description="This Deck names no agent kinds." />}
         {kinds.map((k) => (
-          <div key={k} className="flex items-start gap-3 py-3">
+          <div key={k} className="flex items-start gap-3 px-4 py-3.5">
             <AgentGlyph kind={k} mark={kindMark(state.theme, k)} className="mt-px text-base" />
             <div className="min-w-0 space-y-0.5">
-              <h3 className="font-medium text-[13px]">{k}</h3>
+              <h3 className="font-medium text-sm">{k}</h3>
               <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
                 Type <code className="font-mono text-foreground/80">{at}{k}</code> to reach a free {k}, or{" "}
                 <code className="font-mono text-foreground/80">/race</code> to race it against any other agents. Ask an agent to spin up more {k}{" "}
@@ -470,10 +438,10 @@ function Agents({ state, p }: { state: AppState; p: Prefs }) {
           </div>
         ))}
         {missing.map((a) => (
-          <div key={a.kind} className="flex items-start gap-3 py-3 opacity-60" data-kind={a.kind} data-available="false">
+          <div key={a.kind} className="flex items-start gap-3 px-4 py-3.5 opacity-60" data-kind={a.kind} data-available="false">
             <AgentGlyph kind={a.kind} mark={kindMark(state.theme, a.kind) || a.mark} className="mt-px text-base" />
             <div className="min-w-0 space-y-0.5">
-              <h3 className="font-medium text-[13px]">
+              <h3 className="font-medium text-sm">
                 {a.kind} <span className="font-normal text-muted-foreground">· not installed</span>
               </h3>
               <p className="text-pretty text-muted-foreground text-xs leading-relaxed">
@@ -721,13 +689,13 @@ export function SettingsPage({
   const label = SETTINGS_SECTIONS.find((x) => x.section === section)?.label ?? "Settings";
   return (
     <div className="settings flex min-h-0 flex-1 flex-col" data-settings={section}>
-      <header className="topbar drag flex h-13 shrink-0 items-center gap-1.5 px-5 text-sm">
+      <header className="topbar drag flex h-13 shrink-0 items-center gap-1.5 border-hairline/60 border-b px-5 text-sm">
         <span className="text-muted-foreground">Settings</span>
         <ChevronRight aria-hidden className="size-3 text-faint" />
         <h1 className="title font-semibold">{label}</h1>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div key={section} className="mx-auto flex w-full max-w-[42rem] flex-col gap-10 px-6 pt-6 pb-16">
+        <div key={section} className="mx-auto flex w-full max-w-[42rem] flex-col gap-7 px-6 pt-6 pb-16">
           <Head section={section} label={label} />
           {section === "general" && <General p={p} />}
           {section === "appearance" && <Appearance p={p} />}

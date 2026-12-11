@@ -18,7 +18,7 @@ import { useRoomLayout } from "../layout/useRoomLayout";
 import { type PaneSpec, Workspace } from "../layout/Workspace";
 import { BarChart3, ChatCircle, Inbox as InboxIcon, type IconType, PanelRight, Settings, SquareTerminal, Users } from "./icons";
 import { Button } from "./kit/button";
-import { cn } from "../lib/cn";
+import { Segmented } from "./kit/segmented";
 
 const PAGE_ICONS: Record<Page, IconType> = { inbox: InboxIcon, usage: BarChart3, team: Users, settings: Settings };
 import type { Landing } from "./App";
@@ -265,22 +265,15 @@ export function Shell(props: ShellProps) {
     if (!side) return settings;
     return (
       <>
-        <div className="page-sections flex h-9 shrink-0 items-center gap-0.5 overflow-x-auto px-2.5 [scrollbar-width:none]" role="tablist" aria-label="Settings sections">
-          {SETTINGS_SECTIONS.map((x) => (
-            <button
-              key={x.section}
-              type="button"
-              role="tab"
-              aria-selected={section === x.section}
-              onClick={() => setSideSection(x.section)}
-              className={cn(
-                "h-6 shrink-0 cursor-pointer whitespace-nowrap rounded-md px-2 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                section === x.section ? "bg-selected font-medium text-foreground" : "text-muted-foreground hover:bg-hover hover:text-foreground",
-              )}
-            >
-              {x.label}
-            </button>
-          ))}
+        <div className="page-sections scroll-x flex h-10 shrink-0 items-center overflow-x-auto px-2.5 [scrollbar-width:none]">
+          <Segmented
+            role="tablist"
+            equal={false}
+            label="Settings sections"
+            value={section}
+            onChange={setSideSection}
+            options={SETTINGS_SECTIONS.map((x) => ({ value: x.section, label: x.label }))}
+          />
         </div>
         {settings}
       </>

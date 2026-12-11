@@ -50,18 +50,18 @@ export function AttachmentChip({
   return (
     <div
       className={cn(
-        "attachment relative flex max-w-full animate-enter items-center gap-2 rounded-[12px] bg-secondary/70 p-1 pr-1.5 ring-1 ring-hairline",
+        "attachment relative flex max-w-full animate-enter items-center gap-2 rounded-(--radius-card) bg-secondary/70 p-1 pr-1.5 ring-1 ring-hairline",
         blocked && "attachment-blocked",
       )}
       data-kind={video ? "video" : "image"}
       title={att.name}
     >
-      <span className={cn("thumb relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-[8px] bg-secondary", blocked && "opacity-45")}>
+      <span className={cn("thumb relative grid size-10 shrink-0 place-items-center overflow-hidden rounded-(--radius-control) bg-secondary", blocked && "opacity-45")}>
         {video ? (
           <>
             {/* #t= asks for a frame to show, not a black box. */}
             <video src={`${url}#t=0.1`} muted preload="metadata" className="size-full object-cover" aria-hidden />
-            <span className="absolute inset-0 grid place-items-center bg-black/25 text-white">
+            <span className="absolute inset-0 grid place-items-center bg-background/60 text-foreground">
               <FilmStrip className="size-4" weight="fill" />
             </span>
           </>
@@ -73,7 +73,7 @@ export function AttachmentChip({
         {editing === null ? (
           <button
             type="button"
-            className="attachment-label max-w-[11rem] cursor-text truncate rounded-[4px] text-left text-[12.5px] text-foreground outline-none hover:underline hover:decoration-faint hover:underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring"
+            className="attachment-label max-w-[11rem] cursor-text truncate rounded-sm text-left text-(length:--text-code) text-foreground outline-none hover:underline hover:decoration-faint hover:underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring"
             aria-label={`Rename ${label}`}
             title="Rename: the agent sees this label next to it"
             onClick={() => setEditing(label)}
@@ -91,11 +91,11 @@ export function AttachmentChip({
             onChange={(e) => setEditing(e.target.value)}
             onKeyDown={onKey}
             onBlur={save}
-            className="attachment-label-input w-[11rem] rounded-[5px] bg-background px-1 text-[12.5px] text-foreground outline-none ring-1 ring-primary"
+            className="attachment-label-input w-[11rem] rounded-sm bg-background px-1 text-(length:--text-code) text-foreground outline-none ring-1 ring-primary"
           />
         )}
         {video && !gate.ok && (
-          <span className={cn("attachment-note mt-0.5 max-w-[15rem] truncate text-[11px]", blocked ? "text-warning" : "text-faint")} role={blocked ? "status" : undefined}>
+          <span className={cn("attachment-note mt-0.5 max-w-[15rem] truncate text-2xs", blocked ? "text-warning" : "text-faint")} role={blocked ? "status" : undefined}>
             {att.frames === true ? "Goes as still frames" : gate.reason}
           </span>
         )}

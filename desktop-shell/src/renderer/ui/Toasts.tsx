@@ -4,6 +4,7 @@ import { CircleAlert, Info, X } from "./icons";
 import { useCallback, useEffect, useRef } from "react";
 import type { DeckClient } from "../client";
 import { cn } from "../lib/cn";
+import { Button } from "./kit/button";
 
 // How long a toast stays.
 const TOAST_MS = 6000;
@@ -76,26 +77,28 @@ export function Toasts({ c, toasts }: { c: DeckClient; toasts: AppState["toasts"
             <Icon aria-hidden weight="fill" className={cn("mt-px size-4 shrink-0", t.kind === "error" ? "text-destructive" : "text-primary")} />
             <span className="toast-text min-w-0 flex-1 text-pretty break-words leading-snug">{t.text}</span>
             {acts.has(t.id) && (
-              <button
-                type="button"
-                className="toast-action -my-0.5 h-6 shrink-0 cursor-pointer rounded-md px-1.5 font-medium text-info-foreground text-xs outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              <Button
+                variant="link"
+                size="xs"
+                className="toast-action -my-0.5 px-1.5 text-info-foreground hover:text-info-foreground"
                 onClick={() => {
                   acts.get(t.id)?.run();
                   dismiss(t.id);
                 }}
               >
                 {acts.get(t.id)?.label}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
               aria-label="Dismiss"
               title="Dismiss"
-              className="-my-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="-my-0.5"
               onClick={() => dismiss(t.id)}
             >
-              <X className="size-3.5" />
-            </button>
+              <X />
+            </Button>
           </div>
         );
       })}

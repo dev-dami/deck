@@ -30,7 +30,7 @@ const WORD: Record<Lane["status"], string> = {
 // for something, and dimmed while it rests. The lane the timeline shows
 // alone is pressed: a fill of the selection behind it.
 const chipBase =
-  "relative flex h-7 max-w-60 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2 text-muted-foreground text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-selected aria-pressed:text-foreground";
+  "relative flex h-7 max-w-60 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-transparent px-2.5 text-muted-foreground text-xs outline-none transition-colors hover:border-hairline hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-hairline-strong aria-pressed:bg-selected aria-pressed:text-foreground";
 const chip = `lane ${chipBase}`;
 
 // Only a state that moves or asks gets a dot; it pulses while the agent works.
@@ -43,7 +43,7 @@ const DOT: Partial<Record<Lane["status"], string>> = {
 // The strip keeps to one line and folds lanes into "+N"; it wraps only for
 // lanes that never fold (pinnedLane), and then it grows in the flow.
 const LINES = 1;
-const GAP = 2;
+const GAP = 4;
 // The width of a chip not measured yet, and of "+N".
 const GUESS = 100;
 const MORE = 36;
@@ -118,7 +118,7 @@ function SubChip({
           <CornerDownRight aria-hidden className="-ml-0.5 size-3 shrink-0 text-faint" />
           <span
             aria-hidden
-            className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-[11px] leading-none", !running && "opacity-40")}
+            className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-2xs leading-none", !running && "opacity-40")}
             style={{ color: colour }}
           >
             {kindMark(theme, lane.agentKind) || "●"}
@@ -235,7 +235,7 @@ function AgentChip({
           {lane.depth > 0 && <CornerDownRight aria-hidden className="-ml-0.5 size-3 shrink-0 text-faint" />}
           <span
             aria-hidden
-            className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-[11px] leading-none", !running && (lane.status === "exited" ? "opacity-30" : "opacity-55"))}
+            className={cn("grid size-3.5 shrink-0 place-items-center font-mono text-2xs leading-none", !running && (lane.status === "exited" ? "opacity-30" : "opacity-55"))}
             style={{ color: colour }}
           >
             {kindMark(theme, lane.agentKind) || "●"}
@@ -403,7 +403,7 @@ export function Lanes({
     // One line of chips under the toolbar, on the sheet with no rule of its own.
     <div
       ref={box}
-      className="lanes flex min-h-9 shrink-0 flex-wrap content-center items-center gap-0.5 px-2 pb-1.5"
+      className="lanes flex min-h-9 shrink-0 flex-wrap content-center items-center gap-1 border-hairline/55 border-b px-3.5 pb-2"
       role="toolbar"
       aria-label="Lanes"
       data-yolo-region=""
@@ -448,7 +448,7 @@ export function Lanes({
                 <span className="size-1.5 rounded-full bg-foreground/60" />
               </span>
             ) : (
-              <span aria-hidden className="grid size-3.5 shrink-0 place-items-center font-mono text-[11px] text-faint">
+              <span aria-hidden className="grid size-3.5 shrink-0 place-items-center font-mono text-2xs text-faint">
                 ◇
               </span>
             )}

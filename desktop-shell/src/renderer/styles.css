@@ -79,7 +79,9 @@
   --color-sidebar-row-hover: var(--sidebar-row-hover);
   --color-sidebar-row-active: var(--sidebar-row-active);
   --color-destructive: var(--destructive);
+  --color-destructive-fg: var(--destructive-fg);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-merged: var(--merged);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
@@ -125,6 +127,8 @@
   color-scheme: dark;
   --radius: 8px;
   --control-radius: 6px;
+  --radius-card: 14px;
+  --radius-control: 8px;
   --chat-max: 48rem;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --elevation-popover: 0 16px 40px -16px rgb(0 0 0 / 0.55), 0 2px 6px -2px rgb(0 0 0 / 0.25);
@@ -179,7 +183,9 @@
   --sidebar-row-hover: var(--hover);
   --sidebar-row-active: var(--surface-1);
   --destructive: oklch(0.64 0.19 27);
+  --destructive-fg: #ffffff;
   --destructive-foreground: oklch(0.74 0.15 27);
+  --merged: oklch(0.72 0.16 296);
   --success: oklch(0.7 0.13 150);
   --success-foreground: oklch(0.78 0.12 150);
   --warning: oklch(0.76 0.15 60);
@@ -226,7 +232,9 @@
   --secondary: oklch(0.2 0.02 70 / 0.05);
   --info-foreground: oklch(0.58 0.14 65);
   --destructive: oklch(0.6 0.2 27);
+  --destructive-fg: #ffffff;
   --destructive-foreground: oklch(0.52 0.19 27);
+  --merged: oklch(0.51 0.19 296);
   --success-foreground: oklch(0.5 0.12 150);
   --warning-foreground: oklch(0.55 0.14 60);
   --diff-add: oklch(0.7 0.13 150 / 0.14);
@@ -297,7 +305,9 @@
   --ring: color-mix(in srgb, var(--primary) 55%, transparent);
   --sidebar-row-active: var(--selected);
   --destructive: #ff453a;
+  --destructive-fg: #ffffff;
   --destructive-foreground: #ff6961;
+  --merged: #a371f7;
   --success: #30d158;
   --success-foreground: #30d158;
   --warning: #ff9f0a;
@@ -344,7 +354,9 @@
   --secondary: rgb(0 0 0 / 0.05);
   --info-foreground: #0066cc;
   --destructive: #ff3b30;
+  --destructive-fg: #ffffff;
   --destructive-foreground: #d70015;
+  --merged: #8250df;
   --success: #28cd41;
   --success-foreground: #248a3d;
   --warning: #ff9500;
@@ -501,7 +513,7 @@
   --surface-1: #1a1a1d;
   --surface-2: #212125;
   --code: #0e0e10;
-  --bubble: #25252a;
+  --bubble: #23252d;
   --hairline: rgb(255 255 255 / 0.075);
   --hairline-strong: rgb(255 255 255 / 0.13);
   --hover: rgb(255 255 255 / 0.05);
@@ -524,7 +536,7 @@
   --surface-1: #ffffff;
   --surface-2: #ffffff;
   --code: #f2f2f4;
-  --bubble: #ebebef;
+  --bubble: #eceef4;
   --hairline: rgb(0 0 0 / 0.08);
   --hairline-strong: rgb(0 0 0 / 0.14);
   --hover: rgb(0 0 0 / 0.045);
@@ -874,6 +886,10 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   /* Over the accent, an agent's hue gives way to the white text too. */
   color: inherit !important;
 }
+.material :is([role="menuitem"]:not(:disabled):hover, [role="menuitem"]:focus-visible, [role="option"].on) kbd {
+  background-color: color-mix(in srgb, currentColor 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 24%, transparent);
+}
 
 /* Overlay scrollbars: a thin thumb that shows while the pointer is over
    the list. */
@@ -894,10 +910,13 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
 .msg-user .user-card {
   max-width: min(85%, 36rem);
   border-color: transparent;
-  border-radius: 20px 20px 6px 20px;
+  border-radius: 16px 16px 4px 16px;
   background: var(--bubble);
-  box-shadow: inset 0 1px 0 0 var(--highlight);
-  padding: 0.5625rem 1rem;
+  box-shadow:
+    inset 0 0 0 1px var(--hairline-strong),
+    inset 0 1px 0 0 var(--highlight),
+    var(--elevation-card);
+  padding: 0.625rem 1rem;
 }
 .msg-user .user-card::before {
   display: none;
@@ -1257,6 +1276,7 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   font-family: var(--font-mono);
   font-size: 0.86em;
   background: color-mix(in srgb, var(--text) 7%, transparent);
+  box-shadow: inset 0 0 0 1px var(--hairline);
   border: 0;
   border-radius: 5px;
   padding: 0.12em 0.4em;
@@ -1270,13 +1290,14 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   tab-size: 4;
   border: 0;
   border-radius: calc(var(--radius) + 4px);
-  padding: 14px 16px;
+  padding: 12px 14px;
   overflow-x: auto;
   font-size: 12.5px;
-  line-height: 1.65;
+  line-height: 1.55;
 }
 .md pre.codeblock code {
   background: none;
+  box-shadow: none;
   border: 0;
   padding: 0;
   font-size: inherit;
@@ -1447,9 +1468,10 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   gap: 0.75rem;
   min-width: 0;
   margin-top: 0.25rem;
-  padding: 0.125rem 0.75rem 0.125rem calc(3.25rem + 6px);
+  padding: 0.25rem 0.75rem 0.25rem calc(3.25rem + 6px);
   white-space: nowrap;
   color: var(--diff-faint);
+  background: color-mix(in srgb, var(--muted) 75%, transparent);
   border-block: 1px solid var(--hairline);
 }
 .diff-hunk-row:first-child {
@@ -2323,9 +2345,12 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
 .md li {
   text-wrap: pretty;
 }
-/* A fenced block sits in a card (Markdown.tsx), which takes the spacing. */
+/* A fenced block sits in a framed card (Markdown.tsx), which takes the spacing. */
 .md .md-code pre.codeblock {
   margin-top: 0;
+  border-radius: 0;
+  background: var(--diff-bg, transparent);
+  padding: 10px 14px;
 }
 
 /* "Working": the word shimmers from muted text to the agent's hue (--hue,
@@ -2646,6 +2671,8 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   --control-radius: 3px;
   --panel-radius: 5px;
   --sheet-radius: 4px;
+  --radius-card: 4px;
+  --radius-control: 3px;
   --glass-fill: color-mix(in srgb, var(--surface-1) 90%, transparent);
   --glass-fill-thick: var(--surface-1);
   --glass-fill-clear: color-mix(in srgb, var(--text) 6%, transparent);
@@ -2833,17 +2860,25 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   border-radius: 0;
 }
 :root[data-material="smoke"] .shell > nav.sidebar > .liquid {
-  background: var(--sidebar);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--text) 2.5%, transparent), transparent 44%),
+    var(--sidebar);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   outline: none;
+  box-shadow: inset -1px 0 0 var(--hairline-strong);
+}
+:root[data-material="smoke"][data-mode="light"] .shell > nav.sidebar > .liquid {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.55), transparent 44%),
+    var(--sidebar);
   box-shadow: inset -1px 0 0 var(--hairline);
 }
 :root[data-material="smoke"] .shell[data-sidebar="right"] > nav.sidebar > .liquid {
-  box-shadow: inset 1px 0 0 var(--hairline);
+  box-shadow: inset 1px 0 0 var(--hairline-strong);
 }
 :root[data-material="smoke"] .shell[data-sidebar="top"] > nav.sidebar > .liquid {
-  box-shadow: inset 0 -1px 0 var(--hairline);
+  box-shadow: inset 0 -1px 0 var(--hairline-strong);
 }
 /* The picture fills the room's side of the window. */
 :root[data-material="smoke"] body:has(.shell) .backdrop {
@@ -2982,23 +3017,40 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   --control-radius: 2px;
   --panel-radius: 4px;
   --sheet-radius: 3px;
+  --radius-card: 3px;
+  --radius-control: 2px;
 }
 :root[data-corners="soft"][data-mode] {
   --radius: 12px;
   --control-radius: 8px;
   --panel-radius: 18px;
   --sheet-radius: 14px;
+  --radius-card: 14px;
+  --radius-control: 8px;
 }
 :root[data-corners="round"][data-mode] {
   --radius: 16px;
   --control-radius: 10px;
   --panel-radius: 26px;
   --sheet-radius: 20px;
+  --radius-card: 18px;
+  --radius-control: 10px;
 }
 /* Paper prints square, and so do square corners: no capsule outlives the
    press, and the composer is a slip like the panels. */
-:root:is([data-material="paper"], [data-corners="square"]) :is(.material, .composer-box, .composer-banner) {
+:root:is([data-material="paper"], [data-corners="square"]) :is(.material, .composer-box, .composer-banner, [role="dialog"], [role="menu"]) {
   border-radius: var(--panel-radius);
+}
+:root:is([data-material="paper"], [data-corners="square"]) .card,
+:root:is([data-material="paper"], [data-corners="square"]) .msg-user .user-card {
+  border-radius: var(--radius-card);
+}
+:root:is([data-material="paper"], [data-corners="square"]) :is(.field, [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]) {
+  border-radius: var(--radius-control);
+}
+:root:is([data-material="paper"], [data-corners="square"]) :is(.seg-track, .seg-item),
+:root:is([data-material="paper"], [data-corners="square"]) .seg-track[data-seg]::before {
+  border-radius: var(--radius-control);
 }
 :root:is([data-material="paper"], [data-corners="square"]) .plate {
   border-radius: 3px;
@@ -3109,24 +3161,23 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
    hairline parts it from the room. Project tiles lose their colour, and
    the touch of blue is the accent's alone. */
 :root {
-  --row-radius: 10px;
+  --row-radius: var(--radius-control);
   --topbar-h: 40px;
 }
-:root[data-material="smoke"] {
-  --row-radius: 12px;
-}
 :root[data-material="smoke"][data-mode="dark"] {
-  --sidebar: color-mix(in oklab, var(--canvas) 45%, #000);
+  --sidebar: color-mix(in oklab, var(--surface-1) 66%, var(--canvas));
 }
 .sidebar {
-  --hover: color-mix(in srgb, var(--text) 4.5%, transparent);
-  --selected: color-mix(in srgb, var(--text) 8%, transparent);
-  --row-rim: color-mix(in srgb, var(--text) 7%, transparent);
+  --hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --selected: color-mix(in srgb, var(--surface-2) 86%, var(--primary) 6%);
+  --row-rim: color-mix(in srgb, var(--text) 11%, transparent);
+  --row-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
 }
 :root[data-mode="light"] .sidebar {
-  --hover: color-mix(in srgb, var(--text) 4%, transparent);
-  --selected: color-mix(in srgb, var(--text) 7%, transparent);
-  --row-rim: color-mix(in srgb, var(--text) 8%, transparent);
+  --hover: color-mix(in srgb, var(--text) 4.5%, transparent);
+  --selected: var(--surface-1);
+  --row-rim: rgb(0 0 0 / 0.09);
+  --row-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
 }
 /* The glyphs of the header and the foot: faint until the pointer is on
    them. */
@@ -3136,10 +3187,27 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
 .sidebar :is(.side-head, .side-foot, .bar-tools) :is(button, [data-slot="button"]):hover {
   color: var(--text);
 }
-/* The open thread, the page in view: a soft card with a faint rim. */
-.sidebar :is(.session.open > [role="button"], [aria-current="page"]) {
+/* The open thread, the page in view: an elevated card with a subtle rim and left accent indicator. */
+.sidebar :is(.session.open > [role="button"], .side-nav button[aria-current="page"], .shared-group button[aria-current="page"]) {
+  position: relative;
   background-color: var(--selected);
-  box-shadow: inset 0 0 0 1px var(--row-rim);
+  box-shadow:
+    inset 0 0 0 1px var(--row-rim),
+    var(--row-shadow);
+}
+.sidebar:not(.thread-bar) :is(.session.open > [role="button"], .side-nav button[aria-current="page"], .shared-group button[aria-current="page"])::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 6px;
+  bottom: 6px;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--primary);
+  pointer-events: none;
+}
+.sidebar .session[data-glide] > [role="button"][aria-current="page"]::after {
+  opacity: 0;
 }
 .sidebar .session:not(.open) > .session-main {
   color: var(--text-muted);
@@ -3909,10 +3977,38 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
   opacity: 1;
 }
 
-/* The composer rises 2px while it has the focus. */
+/* The composer sits calmly elevated at rest and wears a gentle accent rim
+   and halo only while focused. */
 .composer-box {
-  transition: translate 220ms var(--ease);
+  transition:
+    translate 220ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+:root:not([data-material="paper"]) .composer-box {
+  --glass-rim: var(--hairline-strong);
+  --glass-shadow: 0 8px 28px -12px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.22);
+}
+:root:not([data-material="paper"])[data-mode="light"] .composer-box {
+  --glass-fill: color-mix(in srgb, var(--surface-1) 88%, transparent);
+  --glass-rim: rgb(0 0 0 / 0.12);
+  --glass-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.14), 0 1px 3px rgb(0 0 0 / 0.06);
+}
+:root:not([data-material="paper"]) .composer-box:focus-within {
+  --glass-rim: color-mix(in srgb, var(--primary) 30%, var(--hairline-strong));
+  --glass-shadow:
+    0 0 0 3px color-mix(in srgb, var(--primary) 9%, transparent),
+    0 10px 30px -12px rgb(0 0 0 / 0.52);
+}
+:root:not([data-material="paper"])[data-mode="light"] .composer-box:focus-within {
+  --glass-rim: color-mix(in srgb, var(--primary) 34%, rgb(0 0 0 / 0.12));
+  --glass-shadow:
+    0 0 0 3px color-mix(in srgb, var(--primary) 9%, transparent),
+    0 10px 26px -12px rgb(0 0 0 / 0.14);
+}
+:root[data-material="paper"] .composer-box:focus-within {
+  outline: 2px solid var(--foreground);
+  outline-offset: -1px;
 }
 :root:not([data-motion="reduced"]) .composer-box:focus-within {
-  translate: 0 -2px;
+  translate: 0 -1px;
 }
