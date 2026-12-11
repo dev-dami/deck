@@ -56,6 +56,39 @@ async function drag(page: Page, handle: Locator, to: { x: number; y: number }, z
   await expect(page.locator(".drop-zone")).toHaveCount(0);
 }
 
+test("a stack's tabs take the arrow keys, Home and End, keep one tab stop, and still drag", async ({ page }) => {
+  await openRoom(page);
+  const panel = page.getByRole("complementary", { name: "Side panel" });
+  await page.getByRole("button", { name: "Layout" }).click();
+  await page.getByRole("menu", { name: "Layout" }).getByRole("menuitem", { name: "Review" }).click();
+  const target = await box(panel.nth(0));
+  await drag(page, panel.nth(1).getByRole("tab", { name: "Agents" }), { x: target.x + target.width / 2, y: target.y + target.height / 2 }, "Add as a tab");
+  const changes = panel.getByRole("tab", { name: "Changes" });
+  const agents = panel.getByRole("tab", { name: "Agents" });
+  // Only the open tab is a tab stop.
+  await expect(agents).toHaveAttribute("tabindex", "0");
+  await expect(changes).toHaveAttribute("tabindex", "-1");
+  await agents.focus();
+  await page.keyboard.press("Home");
+  await expect(changes).toHaveAttribute("aria-selected", "true");
+  await expect(changes).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(agents).toHaveAttribute("aria-selected", "true");
+  await expect(agents).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(changes).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(agents).toBeFocused();
+  // The open tab is on screen inside its strip.
+  const strip = await box(panel.getByRole("tablist"));
+  const open = await box(agents);
+  expect(open.x).toBeGreaterThanOrEqual(strip.x - 1);
+  expect(open.x + open.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
+  // Dragging still works after the keys: out to the side makes a stack again.
+  const room = await box(page.locator(".workspace"));
+  await drag(page, agents, { x: room.x + room.width - 6, y: room.y + room.height / 2 }, "Split right");
+});
+
 // Nothing runs past the window or out of the room: every pane on screen
 // sits inside the workspace, and the page never scrolls sideways.
 async function fits(page: Page): Promise<string[]> {
