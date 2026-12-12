@@ -2,6 +2,7 @@ import type { AgentLine, ChangedFile, Session } from "@web/protocol";
 import type { AppState } from "@web/state";
 import {
   ChevronRight,
+  Files,
   ChevronsDownUp,
   ChevronsUpDown,
   FileDiff,
@@ -117,7 +118,7 @@ function FileSection({
     if (focus) ref.current?.scrollIntoView({ block: "start" });
   }, [focus]);
   return (
-    <div ref={ref} className="file studio-file mb-2.5 rounded-(--radius-card) overflow-clip last:mb-0">
+    <div ref={ref} data-file-path={f.path} className="file studio-file mb-2.5 rounded-(--radius-card) overflow-clip last:mb-0">
       <div
         className={cn(
           "file-head group/head sticky top-0 z-10 flex h-9 items-center pr-1.5",
@@ -135,8 +136,8 @@ function FileSection({
           <PathTail path={f.path} className="file-path flex-1 text-xs" />
           <FileLang path={f.path} />
           <span className="flex shrink-0 items-center gap-1 font-mono text-2xs tabular-nums">
-            <span className="del text-diff-deletion-foreground">−{f.removed}</span>
-            <span className="add text-diff-addition-foreground">+{f.added}</span>
+            {f.removed > 0 && <span className="del text-diff-deletion-foreground">−{f.removed}</span>}
+            {f.added > 0 && <span className="add text-diff-addition-foreground">+{f.added}</span>}
           </span>
         </button>
         {onRevert !== null && (
@@ -180,6 +181,7 @@ function Changes({
   const [asking, setAsking] = useState<string[] | null>(null);
   const added = files?.reduce((n, f) => n + f.added, 0) ?? 0;
   const removed = files?.reduce((n, f) => n + f.removed, 0) ?? 0;
+  const review = useRef<HTMLDivElement>(null);
   const allClosed = files !== null && files.length > 0 && files.every((f) => closed[f.path] === true);
   return (
     <section aria-label="Changes" className="flex min-h-0 flex-1 flex-col">
@@ -216,8 +218,39 @@ function Changes({
           </Button>
         </div>
       </PanelBar>
+      {files !== null && files.length > 1 && (
+        <label className="studio-file-jump">
+          <Files aria-hidden />
+          <select
+            aria-label="Jump to changed file"
+            value=""
+            onChange={(event) => {
+              const path = event.currentTarget.value;
+              if (!path) return;
+              setClosed((prev) => {
+                const { [path]: _open, ...rest } = prev;
+                return rest;
+              });
+              requestAnimationFrame(() => {
+                const target = review.current?.querySelector<HTMLElement>(`[data-file-path="${CSS.escape(path)}"]`);
+                target?.scrollIntoView({ block: "start" });
+                target?.querySelector<HTMLButtonElement>(".file-head button")?.focus({ preventScroll: true });
+              });
+            }}
+          >
+            <option value="" disabled>Jump to file…</option>
+            {files.map((file) => <option key={file.path} value={file.path}>{file.path}</option>)}
+          </select>
+          {added + removed > 0 && (
+            <span className="studio-delta" aria-hidden>
+              <span style={{ flex: added }} />
+              <span style={{ flex: removed }} />
+            </span>
+          )}
+        </label>
+      )}
       <SplitAllowed.Provider value={wide}>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
+        <div ref={review} className="min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
           {files?.length === 0 && (
             <EmptyState icon={FileDiff} title="No changes yet." hint="Files an agent edits show here with their diff." className="py-16" />
           )}

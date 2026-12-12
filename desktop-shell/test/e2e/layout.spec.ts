@@ -265,3 +265,29 @@ test("sidebar exposes thread status and keeps keyboard actions separate from ope
   await expect(docs).toBeFocused();
   await expect(active).toHaveAttribute("aria-current", "page");
 });
+
+test("the project explorer filters attention and routes workspace actions", async ({ page }) => {
+  await pair(page);
+  const nav = sidebar(page);
+  const filters = nav.getByRole("group", { name: "Filter threads" });
+  await filters.getByRole("button", { name: "Waiting" }).click();
+  await expect(nav.getByRole("button", { name: "Docs pass", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Long history", exact: true })).toHaveCount(0);
+  await filters.getByRole("button", { name: "All" }).click();
+  await nav.getByRole("button", { name: "Fix the pairing lockout", exact: true }).click();
+  const tools = nav.getByRole("group", { name: "Workspace tools" });
+  await tools.getByRole("button", { name: "Search", exact: true }).click();
+  const palette = page.getByRole("dialog", { name: "Commands" });
+  await palette.getByRole("button", { name: "Commands" }).click();
+  await expect(palette.locator("input")).toHaveValue("> ");
+  await page.keyboard.press("Escape");
+  await tools.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("navigation", { name: "On this page" })).toBeVisible();
+  await tools.getByRole("button", { name: "Show threads" }).click();
+  await expect(composer(page)).toBeVisible();
+  await page.locator(".panel-toggles").getByRole("button", { name: /Diff/ }).click();
+  await page.getByRole("button", { name: "Collapse all files" }).click();
+  await page.getByRole("combobox", { name: "Jump to changed file" }).selectOption({ index: 2 });
+  await expect(page.locator(".file").nth(1).locator(".file-head button").first()).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".file").nth(1).locator(".file-head button").first()).toBeFocused();
+});

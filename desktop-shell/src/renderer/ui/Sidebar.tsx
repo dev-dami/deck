@@ -373,8 +373,7 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
         <>
           <button type="button" className="studio-mark" title="Open a folder or pair a Deck" aria-label="Project launcher" onClick={actions.onConnect}>
             <svg viewBox="0 0 24 24" fill="none" aria-hidden>
-              <path d="M2 8 12 3 22 8 12 13Z" fill="currentColor"/>
-              <path d="m3 12 9 4.5 9-4.5M3 16.5l9 4.5 9-4.5" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
+              <path d="m5 7 6 5-6 5M13 17h6" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" />
             </svg>
           </button>
           <button type="button" title="Threads" aria-label="Show threads" aria-pressed={settings === null && !data.usage && !inbox && !data.team}
