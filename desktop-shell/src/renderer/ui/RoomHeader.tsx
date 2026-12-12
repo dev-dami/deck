@@ -28,7 +28,7 @@ import { isMac } from "./keys";
 import { Button } from "./kit/button";
 import { Confirm } from "./kit/dialog";
 import { MenuItem, Popover } from "./kit/menu";
-import { segmentItem, segmentTrack } from "./kit/segmented";
+import { segmentItem } from "./kit/segmented";
 import { PortChip } from "./PreviewPanel";
 import { ROOM_VIEWS, type RoomView } from "./roomView";
 import { ShareStack } from "./Team";
@@ -192,7 +192,7 @@ function ViewSwitcher({ view, onView }: { view: RoomView; onView: (v: RoomView) 
     <div
       // A narrow room (beside wide panes) gives its toolbar the middle;
       // ⌘/Ctrl+Shift+G still turns the view.
-      className={cn(segmentTrack(), "room-views hidden @[32rem]/top:inline-flex")}
+      className="room-views hidden shrink-0 items-center @[32rem]/top:inline-flex"
       role="tablist"
       aria-label="View"
       onKeyDown={(e) => {

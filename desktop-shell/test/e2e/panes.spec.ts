@@ -316,6 +316,9 @@ for (const width of [1360, 860]) {
         const top = (await box(page.locator(".composer-box"))).y;
         return page.locator(".stack[data-float]").evaluateAll((panes, y) => panes.every((pane) => pane.getBoundingClientRect().bottom <= y), top);
       }).toBe(true);
+      await page.getByRole("button", { name: "Back to conversation" }).click();
+      await expect(page.locator(".stack[data-float]")).toHaveCount(0);
+      await expect(message).toHaveValue("one\ntwo\nthree\nfour");
     } else {
       expect(await page.locator(".stack[data-float]").count()).toBe(0);
     }

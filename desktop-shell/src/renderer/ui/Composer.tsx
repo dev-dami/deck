@@ -503,7 +503,7 @@ export function Composer({
         )}
         <div className="studio-input flex min-w-0 items-start">
         {/* The prompt's caret glyph: the console takes a command or words. */}
-        <span aria-hidden className="studio-prompt grid h-[2.6rem] w-9 shrink-0 place-items-center">
+        <span aria-hidden className="studio-prompt grid h-[2.85rem] w-9 shrink-0 place-items-center">
           <ChevronRight className="size-3.5" weight="bold" />
         </span>
         <textarea

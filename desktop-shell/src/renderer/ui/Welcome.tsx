@@ -393,7 +393,7 @@ export function FirstFrame({
             </div>
             {lead ?? (
               <p className="studio-tag animate-enter" style={stagger(1)}>
-                One studio for every coding agent.
+                One deck for all your agents.
               </p>
             )}
             {crew ?? <CrewLine clis={null} />}

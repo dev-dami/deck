@@ -289,12 +289,10 @@
   background-color: var(--dock-panel);
 }
 .workspace .studio-pane-bar {
-  height: 34px;
   padding-inline: 10px;
   border-bottom: 1px solid var(--dock-line);
   background-color: var(--dock-panel);
   color: var(--dock-ink-muted);
-  gap: 8px;
 }
 .workspace .studio-pane-bar :is(button, a) {
   border-radius: var(--dock-xs);
@@ -407,6 +405,26 @@
   }
 }
 
+/* A dock squeezed to the least width gives up its margins before it gives
+   up a target; past that the strip scrolls, with the open tab kept in
+   view (Workspace.tsx). */
+@container head (max-width: 379px) {
+  .workspace .studio-tab {
+    padding-inline: 8px;
+  }
+  .workspace .studio-act {
+    width: 24px;
+    height: 24px;
+  }
+  .workspace .studio-pane-actions {
+    margin-inline-start: 3px;
+    padding-inline-start: 3px;
+  }
+  .workspace .studio-add {
+    padding-inline: 0;
+  }
+}
+
 /* Motion is a courtesy: the dock still reads without it. */
 @media (prefers-reduced-motion: reduce) {
   .workspace .studio-tab,
@@ -422,7 +440,6 @@
 :root[data-motion="reduced"] .workspace :is(.studio-tab, .studio-tab::after, .studio-tab-close, .studio-act, .studio-file > .file-head, .pane-divider > span, .pane-grip > span) {
   transition: none;
 }
-
 .studio-file-jump {
   display: flex;
   align-items: center;

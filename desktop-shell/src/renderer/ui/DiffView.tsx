@@ -208,7 +208,7 @@ function NumberedDiff({ diff, truncated, path }: { diff: string; truncated: bool
   const open = (k: string) => setOpened((s) => new Set(s).add(k));
   const comments = api !== null && path !== undefined;
 
-  const gutter = (key: string, num: number | null, canComment: boolean): ReactNode => (
+  const gutter = (key: string, num: number | null, canComment: boolean, showNumber = true): ReactNode => (
     <>
       {comments && canComment && num !== null && (
         <button
@@ -221,7 +221,7 @@ function NumberedDiff({ diff, truncated, path }: { diff: string; truncated: bool
           <Plus className="size-3" />
         </button>
       )}
-      {num}
+      {showNumber && num}
     </>
   );
   const input = (key: string, r: LineRow, num: number | null): ReactNode =>
@@ -326,7 +326,11 @@ function NumberedDiff({ diff, truncated, path }: { diff: string; truncated: bool
     return (
       <div key={i} role="rowgroup">
         <div className={`diff-row diff-${r.kind}`} role="row" data-line={r.num ?? undefined}>
-          <span className="diff-gutter">{gutter(key, r.num, true)}</span>
+          <span className="diff-gutter diff-pair">
+            <span title="Original line">{r.oldNum}</span>
+            <span title="Updated line">{r.newNum}</span>
+            {gutter(key, r.num, true, false)}
+          </span>
           <span className="diff-code">
             <SegLine segs={segs(i)} />
           </span>

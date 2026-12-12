@@ -1372,7 +1372,12 @@ body:has(.shell):not(:has(nav.sidebar)) .backdrop {
 }
 .diff-numbered .diff-row {
   display: grid;
-  grid-template-columns: 3.25rem 1fr;
+  grid-template-columns: 5.5rem 1fr;
+}
+.diff-numbered .diff-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
 }
 .diff-numbered .diff-gutter {
   position: sticky;

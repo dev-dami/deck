@@ -4,7 +4,6 @@ import { setPrefs, usePrefs } from "../prefs";
 import type { Workflow, WorkflowId } from "../workflows";
 import { ChevronDown, GitBranch, Users, X } from "./icons";
 import { DeckEmblem } from "./Welcome";
-import { DeckMark } from "./kit/mark";
 import { Switch } from "./kit/switch";
 
 // Deck's new-thread screen, a work surface of the studio (studio-start.css):
@@ -54,8 +53,6 @@ export function NewThread({
             New thread
           </span>
           <h2 className="welcome-title text-balance text-foreground">
-            {/* Horizon sets the mark before the question, as a wordmark. */}
-            <DeckMark className="welcome-mark mr-[0.4em] hidden h-[0.62em] align-[0.04em]" />
             {loaded ? (
               <>
                 What should we build{project === "" ? "" : " in "}

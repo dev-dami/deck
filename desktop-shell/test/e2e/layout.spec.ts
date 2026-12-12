@@ -276,6 +276,10 @@ test("the project explorer filters attention and routes workspace actions", asyn
   await filters.getByRole("button", { name: "All" }).click();
   await nav.getByRole("button", { name: "Fix the pairing lockout", exact: true }).click();
   const tools = nav.getByRole("group", { name: "Workspace tools" });
+  const view = page.getByRole("tablist", { name: "View", exact: true });
+  await view.getByRole("tab", { name: "Graph" }).click();
+  await expect(view.getByRole("tab", { name: "Graph" })).toHaveAttribute("aria-selected", "true");
+  await view.getByRole("tab", { name: "Conversation" }).click();
   await tools.getByRole("button", { name: "Search", exact: true }).click();
   const palette = page.getByRole("dialog", { name: "Commands" });
   await palette.getByRole("button", { name: "Commands" }).click();

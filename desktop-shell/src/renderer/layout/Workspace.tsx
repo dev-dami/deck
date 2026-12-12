@@ -181,6 +181,10 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
   }, [aboveComposer, withRoom, node.id]);
   const reserve = aboveComposer ? Math.min(composerSpace, Math.max(0, size.h - HEADER - 180)) : 0;
 
+  const floatingTools = aboveComposer && total < FLOAT_W + 200
+    ? idx.filter((i) => i !== primary).flatMap((i) => panesOf(node.children[i] as Node)).filter(ctx.vis)
+    : [];
+  const showReturn = floatingTools.length > 0 && !floatingTools.some(isPage);
   const shownSum = idx.reduce((a, i) => a + (sizes[i] ?? 0), 0) || 1;
   const avail = Math.max(1, total - GAP * Math.max(0, idx.length - 1));
 
@@ -199,7 +203,7 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
     const start = i < primary;
     // Over the conversation, a float leaves its toolbar uncovered, so the
     // panes' buttons and the Layout menu stay in reach.
-    const top = withRoom !== undefined ? HEADER : 12;
+    const top = withRoom !== undefined ? HEADER + (showReturn ? 32 : 0) : 12;
     // Floats on the same side share it, one after another across the
     // split, rather than lie on top of each other.
     const side = idx.filter((j) => j !== primary && j < primary === start);
@@ -217,6 +221,20 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
     <div ref={measure} className={cn("split relative flex min-h-0 min-w-0 flex-1", row ? "flex-row" : "flex-col")} data-split={node.dir} data-overlay={overlay ? "" : undefined}>
       {overlay && withRoom !== undefined && (
         <div ref={shade} aria-hidden className="studio-shade pointer-events-none absolute inset-x-0 z-20" style={{ top: HEADER, bottom: reserve }} />
+      )}
+      {showReturn && (
+        <button
+          type="button"
+          className="absolute left-3 z-30 h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground"
+          style={{ top: HEADER }}
+          onClick={() => {
+            if (floatingTools.some(isTerminal)) ctx.ops.hide("terminal");
+            if (floatingTools.some(isPanel)) ctx.ops.hide("panel");
+            ctx.ops.focus(CONVERSATION);
+          }}
+        >
+          ← Back to conversation
+        </button>
       )}
       {node.children.map((c, i) => {
         const prev = idx.filter((j) => j < i).pop();
@@ -345,14 +363,9 @@ function Divider({
         commit(move(sizes, e.key === more ? KEY_STEP : -KEY_STEP));
       }}
     >
-      <span
-        aria-hidden
-        className={cn(
-          // The studio's mark: a straight line that shows under the pointer
-          // or the keys, in the accent (studio-dock.css).
-          row ? "h-10 w-0.5 self-center" : "h-0.5 w-10 self-center",
-        )}
-      />
+      {/* The studio's mark (studio-dock.css): a straight line that shows
+          under the pointer or the keys, in the accent. */}
+      <span aria-hidden className={row ? "h-10 w-0.5 self-center" : "h-0.5 w-10 self-center"} />
     </div>
   );
 }
@@ -554,7 +567,7 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
   const menu = <PaneMenu pane={active} ctx={ctx} />;
   if (term) {
     return (
-      <header className="stack-head studio-head" data-compact="">
+      <header className="stack-head studio-head @container/head" data-compact="">
         <div ref={list} onKeyDown={keys} className="studio-tabs" role="tablist" aria-label="Terminals">
           {tabs.map(tab)}
         </div>

@@ -195,7 +195,7 @@
 .studio-context { gap: 2px; }
 .studio-context .title { font-size: 15px; letter-spacing: -.025em; }
 .studio-context .studio-crumb { letter-spacing: .01em; font-weight: 500; }
-.studio-room-head .liquid-clear { display: none; }
+.studio-room-head span.liquid-clear[aria-hidden] { display: none; }
 .studio-room-head .room-views {
   align-self: stretch;
   border-radius: 0;
@@ -306,3 +306,7 @@
 .palette li[aria-selected=true] > svg { color: var(--studio-accent); }
 .studio-search-help { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--studio-line); padding: 9px 16px; }
 .studio-search-help kbd:last-child { margin-left: 8px; }
+@container explorer (max-width: 225px) {
+  .sidebar .session .kind-stack { display: none; }
+  .sidebar .session .session-title { letter-spacing: -.01em; }
+}
