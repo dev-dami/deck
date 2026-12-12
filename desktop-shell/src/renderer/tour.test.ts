@@ -40,7 +40,7 @@ describe("the tour's steps", () => {
   test("the Settings step finds its button with the sidebar and with the top bar", () => {
     const appearance = TOUR_STEPS.find((s) => s.id === "appearance") as TourStep;
     const names = (appearance.target ?? "").split(",").map((s) => s.trim());
-    expect(names).toEqual(['.side-foot [aria-label="Settings"]', '.bar-tools [aria-label="Settings"]']);
+    expect(names).toEqual(['.studio-toolrail [aria-label="Settings"]', '.bar-tools [aria-label="Settings"]']);
   });
 
   test("{mod} reads as the platform's key", () => {
