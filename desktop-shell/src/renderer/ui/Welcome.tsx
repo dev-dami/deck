@@ -4,6 +4,7 @@ import { type ComponentProps, type CSSProperties, type ReactNode, useCallback, u
 import type { AgentClis, DeckBridge } from "../../shared/bridge";
 import { cn } from "../lib/cn";
 import { Button } from "./kit/button";
+import { Card } from "./kit/card";
 import { ArtFigure } from "./ArtFigure";
 import { ProjectIcon } from "./ProjectIcon";
 import { isMac } from "./keys";
@@ -422,7 +423,7 @@ export function FirstHero({ loud, quiet, lede, children }: { loud: string; quiet
 
 // What went wrong, on a ruled plate.
 export function FirstNotes({ children }: { children: ReactNode }) {
-  return <div className="first-card studio-notes animate-enter flex flex-col gap-3">{children}</div>;
+  return <Card className="first-card studio-notes animate-enter flex flex-col gap-3">{children}</Card>;
 }
 
 export function Welcome({
