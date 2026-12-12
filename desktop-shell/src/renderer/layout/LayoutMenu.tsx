@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ColumnsPlusRight, CornersIn, CornersOut, PanesIcon, RotateCcw, RowsPlusBottom } from "../ui/icons";
+import { Check, ColumnsPlusRight, CornersIn, CornersOut, Table2, RotateCcw, RowsPlusBottom } from "../ui/icons";
 import { Button } from "../ui/kit/button";
 import { MenuItem, MenuLabel, MenuSeparator, Popover } from "../ui/kit/menu";
 import { PRESETS, type PaneId, type Preset } from "./tree";
@@ -37,7 +37,7 @@ export function LayoutMenu(p: LayoutMenuProps) {
       className="layout-menu max-h-[min(36rem,calc(100vh-5rem))] w-64 overflow-y-auto"
       trigger={
         <Button variant="ghost-muted" size="icon-sm" aria-label="Layout" title="Layout" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-          <PanesIcon weight={open ? "fill" : "regular"} />
+          <Table2 weight={open ? "fill" : "regular"} />
         </Button>
       }
     >

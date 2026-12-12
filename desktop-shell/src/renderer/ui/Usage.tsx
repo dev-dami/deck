@@ -376,10 +376,13 @@ export function UsagePage({
   );
 
   const header = (
+    <>
     <header className="topbar drag flex h-13 shrink-0 items-center gap-2 px-5 text-sm">
       <BarChart3 className="size-4 text-muted-foreground" />
       <h1 className="title font-semibold">Usage</h1>
       <span className="hidden text-faint text-xs sm:inline">Kept on this computer</span>
+      </header>
+      <div className="studio-usage-tools">
       <Segmented
         equal={false}
         label="View"
@@ -403,7 +406,8 @@ export function UsagePage({
           <RefreshCw />
         </Button>
       </div>
-    </header>
+    </div>
+    </>
   );
 
   let body: ReactNode;

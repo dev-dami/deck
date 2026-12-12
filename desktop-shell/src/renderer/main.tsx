@@ -9,6 +9,7 @@ import "@fontsource/pixelify-sans/500.css";
 import { startAppIconSync } from "./appIcon/sync";
 import { startProjectLogos } from "./projectIcon";
 import "./styles.css";
+import "./studio.css";
 import { App } from "./ui/App";
 
 // The preload script puts the bridge on window; without it (a plain

@@ -1,7 +1,7 @@
 import type { AppState } from "@web/state";
 import { kindMark } from "@web/theme";
 import { ChevronRight, CircleCheck, Monitor, Moon, Palette, Sun } from "./icons";
-import { type ReactNode, useContext, useEffect, useState } from "react";
+import { type ReactNode, useRef, useContext, useEffect, useState } from "react";
 import type { AppInfo, DeckBridge } from "../../shared/bridge";
 import { serves } from "../client";
 import { cn } from "../lib/cn";
@@ -686,6 +686,20 @@ export function SettingsPage({
   onDisconnect: () => void;
 }) {
   const p = usePrefs();
+  const content = useRef<HTMLDivElement>(null);
+  const [headings, setHeadings] = useState<string[]>([]);
+  useEffect(() => {
+    const node = content.current;
+    if (!node) return;
+    const sync = () => {
+      const titles = Array.from(node.querySelectorAll(":scope > section > h2"), (h) => h.textContent ?? "");
+      setHeadings((prev) => prev.length === titles.length && titles.every((t, i) => t === prev[i]) ? prev : titles);
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(node, { childList: true });
+    return () => observer.disconnect();
+  }, [section]);
   const label = SETTINGS_SECTIONS.find((x) => x.section === section)?.label ?? "Settings";
   return (
     <div className="settings flex min-h-0 flex-1 flex-col" data-settings={section}>
@@ -694,8 +708,24 @@ export function SettingsPage({
         <ChevronRight aria-hidden className="size-3 text-faint" />
         <h1 className="title font-semibold">{label}</h1>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div key={section} className="mx-auto flex w-full max-w-[42rem] flex-col gap-7 px-6 pt-6 pb-16">
+      <div key={section} className="studio-preferences min-h-0 flex-1 overflow-y-auto">
+        <div className="studio-settings-grid">
+        {headings.length > 1 && (
+          <nav aria-label="On this page" className="studio-index">
+            <strong>On this page</strong>
+            {headings.map((title, i) => (
+              <button key={i} type="button" onClick={() => {
+                const heading = content.current?.querySelectorAll<HTMLElement>(":scope > section > h2")[i];
+                if (heading) {
+                  heading.tabIndex = -1;
+                  heading.focus({ preventScroll: true });
+                  heading.scrollIntoView({ block: "start" });
+                }
+              }}>{title}</button>
+            ))}
+          </nav>
+        )}
+        <div ref={content} className="studio-setting-groups flex min-w-0 flex-col gap-7 pb-16">
           <Head section={section} label={label} />
           {section === "general" && <General p={p} />}
           {section === "appearance" && <Appearance p={p} />}
@@ -705,6 +735,7 @@ export function SettingsPage({
           )}
           {section === "phone" && <PhonePage bridge={bridge} folder={folder} />}
           {section === "keybindings" && <Keybindings mac={mac} />}
+        </div>
         </div>
       </div>
     </div>

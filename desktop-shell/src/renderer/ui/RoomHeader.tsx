@@ -8,6 +8,7 @@ import {
   FileDiff,
   GitBranch,
   Graph,
+  Folder,
   type IconType,
   PanelLeft,
   PanelRight,
@@ -326,19 +327,19 @@ export function RoomHeader({
   return (
     <header
       className={cn(
-        "topbar drag @container/top grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-3 pr-2.5 pl-4",
+        "topbar studio-room-head drag @container/top flex h-14 shrink-0 items-center gap-3 pr-2.5 pl-4",
         !sidebar && (mac ? "pb-3.5 pl-[4.75rem]" : "pl-2.5"),
       )}
       data-yolo-region=""
     >
-      <div className="flex min-w-28 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         {!sidebar && (
           <Button variant="ghost-muted" size="icon-sm" aria-label="Show the sidebar" title="Show the sidebar" onClick={onShowSidebar}>
             <PanelLeft />
           </Button>
         )}
         {/* A Mac toolbar's title: the room on top, its project under it. */}
-        <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <div className="studio-context flex min-w-0 flex-1 flex-col-reverse justify-center">
           <div className="flex h-5 min-w-0 items-center gap-1.5 text-sm">
             {renaming && open !== undefined ? (
               <input
@@ -376,11 +377,11 @@ export function RoomHeader({
               </span>
             )}
           </div>
-          <div className="flex h-4 min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
+          <div className="studio-crumb flex h-4 min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
             {open !== undefined && (
               // The corner index: the first agent's glyph and the room's short id, in that agent's hue.
               <span
-                className="room-index inline-flex shrink-0 items-center gap-1 font-mono"
+                className="room-index order-last inline-flex shrink-0 items-center gap-1 font-mono"
                 style={{ color: first === undefined ? "var(--text-faint)" : agentColour(first.id, first.kind, tintOf(first.color)) }}
                 title={open.id}
               >
@@ -404,8 +405,11 @@ export function RoomHeader({
                 <span className="truncate">Sub-thread of {parent.title}</span>
               </button>
             ) : (
-              <span className="project min-w-0 truncate" title={project || "Deck"}>
-                {project || "Deck"}
+              <span className="project order-first flex min-w-0 items-center gap-1" title={project || "Deck"}>
+                <Folder className="size-3 shrink-0" />
+                <span className="truncate">
+                  {project || "Deck"}
+                </span>
               </span>
             )}
           </div>
@@ -425,10 +429,11 @@ export function RoomHeader({
           </Capsule>
         )}
         {/* The panels: borderless glyphs in one capsule, a bezel while on. */}
-        <Capsule className="panel-toggles">
+        <Capsule className="panel-toggles studio-dock-tools">
           {api !== undefined && (
             <Button variant="ghost-muted" size="icon-sm" aria-label="Terminal" title={`Terminal (${terminalKey})`} aria-pressed={terminal} onClick={onTerminal}>
               <SquareTerminal weight={terminal ? "fill" : "regular"} />
+              <span className="studio-tool-label">Terminal</span>
             </Button>
           )}
           <Button variant="ghost-muted" size="sm" className="gap-1.5 px-2 font-normal" aria-pressed={diff} onClick={onDiff}>

@@ -3,7 +3,7 @@ import type { Session, Theme } from "@web/protocol";
 import type { Link } from "@web/state";
 import { sessionTitle } from "@web/state";
 import { toMillis } from "@web/time";
-import { ArrowLeft, Inbox as InboxIcon, PanelLeft, PanelRight, Search, SquarePen } from "./icons";
+import { ChatCircle, FolderPlus, Settings, Palette, Users, Link2, Smartphone, Laptop, ArrowLeft, Inbox as InboxIcon, PanelLeft, PanelRight, Search, SquarePen } from "./icons";
 import { type MutableRefObject, useEffect, useRef, useState } from "react";
 import type { ArchiveOffer, ThreadChoice } from "../../shared/bridge";
 import { useRooms } from "../appState";
@@ -112,6 +112,8 @@ export interface SidebarActions {
   onCollapse: () => void;
 }
 
+const sectionIcons = { general: Settings, appearance: Palette, agents: Users, connection: Link2, phone: Smartphone, keybindings: Laptop };
+
 const NO_KINDS: string[] = [];
 
 function HeaderButton({ label, hint, onClick, children }: { label: string; hint?: string; onClick: () => void; children: React.ReactNode }) {
@@ -120,6 +122,11 @@ function HeaderButton({ label, hint, onClick, children }: { label: string; hint?
       {children}
     </Button>
   );
+}
+
+function SectionIcon({ section }: { section: SettingsSection }) {
+  const Icon = sectionIcons[section];
+  return <Icon className="size-4 shrink-0" />;
 }
 
 export function Sidebar({ data, actions, order }: { data: SidebarData; actions: SidebarActions; order: MutableRefObject<RowRef[]> }) {
@@ -142,6 +149,7 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
   const [showSettled, setShowSettled] = useState<Record<string, boolean>>({});
   const [showArchived, setShowArchived] = useState<Record<string, boolean>>({});
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [activity, setActivity] = useState<"all" | "running" | "waiting">("all");
   const [filter, setFilter] = useState<string | null>(null);
   const latest = useRef(actions);
   latest.current = actions;
@@ -242,8 +250,11 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
   // Sub-threads sit under their parent (subthreads.ts): the lists hold the
   // threads that lead, and each parent's sub-threads follow it.
   const parentOf = (x: SidebarItem) => (x.foreign === null ? metaOf(x).parent : "");
+  const visible = bar || activity === "all" ? items : items.filter((x) =>
+    !isArchived(x) && (activity === "running" ? x.s.busy || x.status?.state === "working"
+      : x.s.pending > 0 || x.status?.state === "needs-you" || x.status?.state === "overlap"));
   const lists = (grouped ? groups.map((g) => g.key) : ["all"]).map((key) => {
-    const mine = grouped ? items.filter((x) => x.source === key) : items;
+    const mine = grouped ? visible.filter((x) => x.source === key) : visible;
     const ids = new Set(mine.map((x) => x.s.id));
     // An archived sub-thread of a thread that is not leaves it for the fold.
     const shelved = new Set(mine.filter(isArchived).map((x) => x.s.id));
@@ -358,6 +369,30 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
   );
   const foot = (
     <SidebarFooter
+      rail={
+        <>
+          <button type="button" className="studio-mark" title="Open a folder or pair a Deck" aria-label="Project launcher" onClick={actions.onConnect}>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden>
+              <path d="M2 8 12 3 22 8 12 13Z" fill="currentColor"/>
+              <path d="m3 12 9 4.5 9-4.5M3 16.5l9 4.5 9-4.5" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
+            </svg>
+          </button>
+          <button type="button" title="Threads" aria-label="Show threads" aria-pressed={settings === null && !data.usage && !inbox && !data.team}
+            onClick={() => {
+              setActivity("all");
+              if (settings !== null) actions.onSettings(null);
+              else if (data.usage) actions.onUsage();
+              else if (data.team) actions.onTeam?.();
+              else if (inbox) actions.onInbox();
+              else scroller.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+            }}>
+            <ChatCircle />
+          </button>
+          {searchButton}
+          {inboxButton}
+          <button type="button" title="Open a project folder" aria-label="Open a project folder" onClick={actions.onAddProject}><FolderPlus /></button>
+        </>
+      }
       bar={bar}
       link={data.link}
       settings={settings}
@@ -445,24 +480,10 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
   return (
     // Above the room's sheet, so the project menu can open over it.
     <nav className="sidebar relative z-10 flex w-(--sidebar-w) shrink-0 flex-col rounded-(--panel-radius)" aria-label="Threads" data-yolo-region="">
-      {/* The glass is a layer under the sidebar's parts, not the sidebar:
-          a backdrop filter would hold the menus' own glass to it. Each part
-          is positioned, so it paints over the layer. */}
-      <div aria-hidden className="liquid absolute inset-0 rounded-(--panel-radius)" />
-      {/* The first row is the title bar's: on a Mac the traffic lights sit
-          at (18, 19) in the window, so a 36px row centres them. It stays
-          36px in a compact window. It holds the few glyphs the sidebar
-          keeps at hand; the rest of it is the threads. */}
-      <header className={cn("side-head drag relative flex h-10 shrink-0 items-center gap-1 border-hairline/70 border-b pr-2", lights ? "pl-[72px]" : "pl-2")}>
-        {!lights && inboxButton}
-        <span className="ml-auto flex items-center gap-0.5">
-          {lights && inboxButton}
-          {searchButton}
-          <button type="button" aria-label="New thread" title={`New thread (${mod}N)`} className={cn("new-thread", glyph(false))} onClick={actions.onNew}>
-            <SquarePen />
-          </button>
-          {hideButton}
-        </span>
+      <header className={cn("side-head drag studio-heading", lights && "studio-lights")}>
+        <strong>Deck</strong>
+        <span>{settings === null ? "Workspace" : "Preferences"}</span>
+        {hideButton}
       </header>
       {settings !== null ? (
         <div className="side-nav relative flex min-h-0 flex-1 flex-col gap-0.5 px-2 pt-2">
@@ -480,6 +501,7 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
                   className={navRow(settings === x.section)}
                   onClick={() => actions.onSettings(x.section)}
                 >
+                  <SectionIcon section={x.section} />
                   {x.label}
                 </button>
               </li>
@@ -490,10 +512,33 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
         <>
           {/* The projects' heading, after T3 Code's: the filter, and Add
               project on hover. */}
-          <div className="relative z-10 shrink-0 px-2 pt-1">{filterControl("heading")}</div>
+          <div className="studio-controls relative z-10 shrink-0">
+            <button type="button" aria-label="New thread" title={`New thread (${mod}N)`} className="new-thread"
+              onClick={() => {
+                setActivity("all");
+                if (filter !== null && filter !== source) actions.onNewIn(filter);
+                else actions.onNew();
+              }}>
+              <SquarePen /> New thread <kbd>{mod}N</kbd>
+            </button>
+            {filterControl("heading")}
+            <div className="studio-filters" role="group" aria-label="Filter threads">
+              {(["all", "running", "waiting"] as const).map((id) => (
+                <button key={id} type="button" aria-pressed={activity === id} onClick={() => setActivity(id)}>
+                  {{ all: "All", running: "Working", waiting: "Waiting" }[id]}
+                </button>
+              ))}
+            </div>
+          </div>
           <ul ref={scroller} className="sessions relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-0.5 pb-2" onKeyDown={onTreeKey}>
+            {activity !== "all" && visible.length === 0 && (
+              <li className="studio-no-match">
+                {activity === "running" ? "No threads running" : "Nothing waiting for you"}
+                <button type="button" onClick={() => setActivity("all")}>Show all threads</button>
+              </li>
+            )}
             {grouped
-              ? groups.map((g, i) => (
+              ? groups.map((g, i) => activity !== "all" && lists[i]!.count === 0 ? null : (
                   <ProjectGroup
                     key={g.key}
                     group={g}
@@ -510,8 +555,8 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
                   </ProjectGroup>
                 ))
               : threads(lists[0]!)}
-            {data.shared.length > 0 && <SharedGroup shared={data.shared} open={data.openShared} onOpen={actions.onShared} />}
-            {grouped && filter === null && recentClosed.length > 0 && <RecentProjects projects={recentClosed} onProject={actions.onProject} />}
+            {activity === "all" && data.shared.length > 0 && <SharedGroup shared={data.shared} open={data.openShared} onOpen={actions.onShared} />}
+            {activity === "all" && grouped && filter === null && recentClosed.length > 0 && <RecentProjects projects={recentClosed} onProject={actions.onProject} />}
             {!grouped && items.length === 0 && (
               <li className="flex list-none flex-col items-center gap-2.5 px-2 py-8 text-center">
                 <span className="text-muted-foreground/60 text-xs">No threads yet</span>
