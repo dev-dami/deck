@@ -470,7 +470,7 @@ export function Room({
         // The body: the timeline (or the graph) runs the full height, under
         // the composer, which floats 12px over the sheet's bottom edge.
         <OpenThread.Provider value={onOpenThread ?? null}>
-          <div className="room-body relative flex min-h-0 flex-1 flex-col">
+          <div className="room-body studio-room relative flex min-h-0 flex-1 flex-col">
             {view === "graph" ? (
               <WorkGraph
                 c={c}
@@ -517,7 +517,7 @@ export function Room({
                 parentThread={meta.parent === "" ? null : { id: meta.parent, title: sessionTitle(state.sessions.find((x) => x.id === meta.parent)) }}
               />
             )}
-            <div ref={dock} className="composer-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-3 *:pointer-events-auto">
+            <div ref={dock} className="composer-dock studio-dock pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-3 *:pointer-events-auto">
               <Composer
                 key={open.id}
                 {...common}
@@ -566,14 +566,18 @@ export function Room({
                 }
                 strip={
                   <>
-                    <ModePicker
-                      mode={sessionMode(open)}
-                      allowYolo={state.server?.allow_yolo ?? false}
-                      confirmYolo={prefs.confirmYolo}
-                      onSet={(m) => void c.setMode(open.id, m)}
-                    />
-                    {api !== undefined && <RoomLevel api={api} sessionId={open.id} onError={toast} />}
-                    <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-hairline-strong" />
+                    {/* The run: how the agent may act (mode) and how far it
+                        goes (level), one cluster; then the model control. */}
+                    <span className="studio-run flex min-w-0 shrink-0 items-center gap-0.5">
+                      <ModePicker
+                        mode={sessionMode(open)}
+                        allowYolo={state.server?.allow_yolo ?? false}
+                        confirmYolo={prefs.confirmYolo}
+                        onSet={(m) => void c.setMode(open.id, m)}
+                      />
+                      {api !== undefined && <RoomLevel api={api} sessionId={open.id} onError={toast} />}
+                    </span>
+                    <span aria-hidden className="studio-bar-sep mx-1 h-4 w-px shrink-0 bg-hairline-strong" />
                     {roomLead !== null &&
                       leadPicker(
                         roomLead,

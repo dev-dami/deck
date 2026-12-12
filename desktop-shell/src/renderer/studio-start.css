@@ -516,7 +516,7 @@ main.studio-start {
 .studio-notice[data-tone="warning"] {
   border-left-color: var(--warning-foreground, #fbbf24);
 }
-.studio-log {
+.studio-start-log {
   padding: 0.5rem 0.75rem;
   background: var(--s-canvas);
   border: 1px solid var(--s-line);
@@ -618,7 +618,7 @@ main.studio-start {
   align-items: flex-start;
   gap: 0.625rem;
 }
-.studio-eyebrow {
+.studio-start-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;

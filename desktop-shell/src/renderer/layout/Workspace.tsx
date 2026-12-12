@@ -2,10 +2,8 @@ import { createPortal } from "react-dom";
 import { type CSSProperties, Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "../lib/cn";
 import { type Page, WIDE_PX } from "../ui";
-import { Button } from "../ui/kit/button";
 import { MenuItem, MenuSeparator, Popover } from "../ui/kit/menu";
-import { segmentItem, segmentTrack } from "../ui/kit/segmented";
-import { ColumnsPlusRight, CornersIn, CornersOut, Ellipsis, type IconType, Maximize2, Minimize2, Plus, RowsPlusBottom, X } from "../ui/icons";
+import { ColumnsPlusRight, CornersIn, CornersOut, Ellipsis, type IconType, PanelLeft, PanelRight, Plus, RowsPlusBottom, X } from "../ui/icons";
 import type { LayoutControl } from "./store";
 import {
   activate,
@@ -218,7 +216,7 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
   return (
     <div ref={measure} className={cn("split relative flex min-h-0 min-w-0 flex-1", row ? "flex-row" : "flex-col")} data-split={node.dir} data-overlay={overlay ? "" : undefined}>
       {overlay && withRoom !== undefined && (
-        <div ref={shade} aria-hidden className="pointer-events-none absolute inset-x-0 z-20 bg-black/25 backdrop-blur-xs" style={{ top: HEADER, bottom: reserve }} />
+        <div ref={shade} aria-hidden className="studio-shade pointer-events-none absolute inset-x-0 z-20" style={{ top: HEADER, bottom: reserve }} />
       )}
       {node.children.map((c, i) => {
         const prev = idx.filter((j) => j < i).pop();
@@ -331,7 +329,7 @@ function Divider({
       tabIndex={0}
       title="Drag to resize; double-click to share evenly"
       className={cn(
-        "pane-divider no-drag group/div relative z-20 flex shrink-0 justify-center outline-none",
+        "pane-divider no-drag relative z-20 flex shrink-0 justify-center outline-none",
         row ? "w-2 cursor-col-resize flex-row" : "h-2 cursor-row-resize flex-col",
       )}
       onPointerDown={onPointerDown}
@@ -350,8 +348,9 @@ function Divider({
       <span
         aria-hidden
         className={cn(
-          "self-center rounded-full bg-primary opacity-0 transition-opacity duration-150 group-hover/div:opacity-60 group-focus-visible/div:opacity-100 group-active/div:opacity-100",
-          row ? "h-10 w-0.5" : "h-0.5 w-10",
+          // The studio's mark: a straight line that shows under the pointer
+          // or the keys, in the accent (studio-dock.css).
+          row ? "h-10 w-0.5 self-center" : "h-0.5 w-10 self-center",
         )}
       />
     </div>
@@ -382,8 +381,9 @@ function StackView({ node, ctx }: { node: Stack; ctx: Ctx }) {
     ref: measure,
     className: cn(
       // Floating, it fills the part that floats (and reads as positioned
-      // over the room, as the side panel did).
-      "stack sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-(--sheet-radius)",
+      // over the room, as the side panel did). A dock's corners and ground
+      // are the studio's (studio-dock.css).
+      "stack studio-pane-dock sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
       floating ? "absolute inset-0" : "relative",
       kind === "room" && "room-sheet",
       kind === "panel" && "panel",
@@ -450,13 +450,10 @@ function Grip({ ctx }: { ctx: Ctx }) {
       title="Drag to move the conversation"
       // A pointer's handle; the keys arrange the panes from the Layout menu.
       tabIndex={-1}
-      className="pane-grip no-drag group/grip absolute top-0 left-1/2 z-30 flex h-2.5 w-16 -translate-x-1/2 cursor-grab touch-none items-start justify-center outline-none"
+      className="pane-grip no-drag absolute top-0 left-1/2 z-30 flex h-2.5 w-16 -translate-x-1/2 cursor-grab touch-none items-start justify-center outline-none"
       onPointerDown={(e) => ctx.startDrag(CONVERSATION, e)}
     >
-      <span
-        aria-hidden
-        className="mt-[3px] h-1 w-9 rounded-full bg-hairline-strong opacity-0 transition-opacity group-hover/grip:opacity-100 group-focus-visible/grip:bg-primary group-focus-visible/grip:opacity-100"
-      />
+      <span aria-hidden className="mt-[3px] h-1 w-9" />
     </button>
   );
 }
@@ -516,16 +513,10 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
     };
     if (term) {
       return (
-        <div
-          key={p}
-          className={cn(
-            "group flex h-7 shrink-0 items-center gap-1.5 rounded-full pr-1 pl-3 text-xs transition-colors",
-            on ? "bg-selected font-medium text-foreground" : "text-muted-foreground hover:bg-hover hover:text-foreground",
-          )}
-        >
-          <button type="button" {...handle} className="flex cursor-pointer touch-none items-center gap-1.5 whitespace-nowrap outline-none focus-visible:underline">
-            <Icon className="size-3.5" />
-            {s.label}
+        <div key={p} className="studio-tab" data-active={on ? "" : undefined}>
+          <button type="button" {...handle} className="flex min-w-0 cursor-pointer touch-none items-center gap-1.5 whitespace-nowrap outline-none">
+            <Icon className="studio-tab-icon" />
+            <span className="studio-tab-name">{s.label}</span>
           </button>
           {s.extras}
           {s.close !== null && (
@@ -534,10 +525,7 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
               aria-label={s.close}
               tabIndex={on ? 0 : -1}
               title={s.close}
-              className={cn(
-                "grid size-5 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-focus-within:opacity-100 group-hover:opacity-100",
-                on ? "opacity-70" : "opacity-0",
-              )}
+              className="studio-tab-close"
               onClick={() => ctx.ops.close(p)}
             >
               <X className="size-3" />
@@ -547,10 +535,18 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
       );
     }
     return (
-      <button key={p} type="button" {...handle} aria-label={s.label} title={s.label} className={cn(segmentItem({ on }), "touch-none px-2.5")}>
-        <Icon className="size-3.5" weight={on ? "fill" : "regular"} />
+      <button
+        key={p}
+        type="button"
+        {...handle}
+        aria-label={s.label}
+        title={s.label}
+        data-active={on ? "" : undefined}
+        className="studio-tab touch-none"
+      >
+        <Icon className="studio-tab-icon" weight={on ? "fill" : "regular"} />
         {/* Many tabs in a narrow stack: only the open one keeps its name. */}
-        <span className={on || tabs.length < 5 ? undefined : "hidden @[36rem]/head:inline"}>{s.label}</span>
+        <span className={cn("studio-tab-name", on || tabs.length < 5 ? undefined : "hidden @[36rem]/head:inline")}>{s.label}</span>
         {s.extras}
       </button>
     );
@@ -558,53 +554,74 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
   const menu = <PaneMenu pane={active} ctx={ctx} />;
   if (term) {
     return (
-      <header className="stack-head flex h-10 shrink-0 items-center gap-1 border-hairline border-b px-2">
-        <div ref={list} onKeyDown={keys} className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Terminals">
+      <header className="stack-head studio-head" data-compact="">
+        <div ref={list} onKeyDown={keys} className="studio-tabs" role="tablist" aria-label="Terminals">
           {tabs.map(tab)}
-          <Button variant="ghost-muted" size="icon-sm" aria-label="New terminal" title="New terminal" onClick={() => ctx.ops.newTerminal(node.id)}>
-            <Plus />
-          </Button>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-0.5">
+        <div className="studio-pane-actions">
+          {/* A new shell: the add that belongs to the dock, apart from the
+              ones that end it. */}
+          <button
+            type="button"
+            aria-label="New terminal"
+            title="New terminal"
+            className="studio-act"
+            onClick={() => ctx.ops.newTerminal(node.id)}
+          >
+            <Plus />
+          </button>
           {menu}
-          <Button variant="ghost-muted" size="icon-sm" aria-label="Hide the terminal" title="Hide the terminal" onClick={() => ctx.ops.hide("terminal")}>
+          <button
+            type="button"
+            aria-label="Hide the terminal"
+            title="Hide the terminal"
+            className="studio-act studio-act--close"
+            onClick={() => ctx.ops.hide("terminal")}
+          >
             <X />
-          </Button>
+          </button>
         </div>
       </header>
     );
   }
   const wide = width >= WIDE_PX;
   return (
-    <header className={cn("stack-head drag @container/head flex h-12 shrink-0 items-center gap-2 px-2.5", kind === "panel" && "panel-head")}>
+    <header className={cn("stack-head studio-head drag @container/head", kind === "panel" && "panel-head")}>
       <h2 className="sr-only">{ctx.spec(active).label}</h2>
       <div
         ref={list}
         onKeyDown={keys}
-        className={cn(segmentTrack(), "min-w-0 overflow-x-auto [scrollbar-width:none]")}
+        className="studio-tabs"
         role="tablist"
         aria-label={kind === "panel" ? "Room" : kind === "page" ? "Pages" : "Panes"}
       >
         {tabs.map(tab)}
       </div>
-      {(kind === "panel" || kind === "page") && <AddPage ctx={ctx} />}
-      <div className="liquid-clear ml-auto flex shrink-0 items-center gap-0.5 rounded-full p-0.5">
+      {(kind === "panel" || kind === "page") && (
+        <div className="studio-add">
+          <AddPage ctx={ctx} />
+        </div>
+      )}
+      <div className="studio-pane-actions">
         {menu}
         {kind === "page" && (
-          <Button
-            variant="ghost-muted"
-            size="icon-xs"
+          <button
+            type="button"
+            className="studio-act"
             aria-label={`Open ${ctx.spec(active).label} full size`}
             title="Open full size"
             onClick={() => ctx.ops.fullPage(active)}
           >
             <CornersOut />
-          </Button>
+          </button>
         )}
         {kind === "panel" && (
-          <Button
-            variant="ghost-muted"
-            size="icon-xs"
+          // The pin holds the panel wide; the accent marks it while it is
+          // engaged, and the arrow of its edge says which way it will go.
+          <button
+            type="button"
+            className="studio-act"
+            data-pinned={wide ? "" : undefined}
             aria-label={wide ? "Narrow the panel" : "Widen the panel"}
             title={wide ? "Narrow the panel" : "Widen the panel"}
             onClick={() =>
@@ -616,18 +633,18 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
               })
             }
           >
-            {wide ? <Minimize2 /> : <Maximize2 />}
-          </Button>
+            {wide ? <PanelLeft /> : <PanelRight />}
+          </button>
         )}
-        <Button
-          variant="ghost-muted"
-          size="icon-xs"
+        <button
+          type="button"
+          className="studio-act studio-act--close"
           aria-label={kind === "panel" ? "Close the panel" : `Close ${ctx.spec(active).label}`}
           title={kind === "panel" ? "Close the panel" : `Close ${ctx.spec(active).label}`}
           onClick={() => (kind === "panel" ? ctx.ops.hide("panel") : ctx.ops.close(active))}
         >
           <X />
-        </Button>
+        </button>
       </div>
     </header>
   );
@@ -647,17 +664,16 @@ function AddPage({ ctx }: { ctx: Ctx }) {
       label="Open a page at the side"
       className="w-52"
       trigger={
-        <Button
-          variant="ghost-muted"
-          size="icon-sm"
-          className="shrink-0"
+        <button
+          type="button"
+          className="studio-act"
           aria-label="Open a page at the side"
           title="Open a page at the side"
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
         >
           <Plus />
-        </Button>
+        </button>
       }
     >
       {ctx.pages.map(({ page, label, icon: Icon }) => (
@@ -695,9 +711,16 @@ function PaneMenu({ pane, ctx }: { pane: PaneId; ctx: Ctx }) {
       label="Pane"
       className="w-60"
       trigger={
-        <Button variant="ghost-muted" size="icon-xs" aria-label="Pane options" title="Pane options" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button
+          type="button"
+          className="studio-act"
+          aria-label="Pane options"
+          title="Pane options"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
           <Ellipsis weight="bold" />
-        </Button>
+        </button>
       }
     >
       <MenuItem onClick={run(() => ctx.ops.split(pane, "right"))}>
@@ -975,13 +998,13 @@ export function Workspace({
       {drag !== null && (
         <>
           {zone !== null && (
-            <div aria-hidden className="drop-zone pointer-events-none absolute z-50 grid place-items-center rounded-(--sheet-radius) border-2 border-primary/70 border-dashed bg-primary/10 text-primary text-xs transition-[left,top,width,height] duration-100" style={zone.style}>
-              <span className="material rounded-full px-2.5 py-1 font-medium">{zone.label}</span>
+            <div aria-hidden className="drop-zone pointer-events-none absolute z-50 grid place-items-center transition-[left,top,width,height] duration-100 text-xs" style={zone.style}>
+              <span className="font-medium">{zone.label}</span>
             </div>
           )}
           <div
             aria-hidden
-            className="drag-ghost material pointer-events-none fixed z-[60] flex items-center gap-1.5 rounded-full px-2.5 py-1 text-foreground text-xs"
+            className="drag-ghost pointer-events-none fixed z-[60] flex items-center text-foreground"
             style={{ left: drag.x + 12, top: drag.y + 10 }}
           >
             {(() => {

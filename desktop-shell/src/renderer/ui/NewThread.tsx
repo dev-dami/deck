@@ -49,7 +49,7 @@ export function NewThread({
           scrolls when the window is too short for it. */}
       <div className="@container/new studio-new-inner mx-auto my-auto flex w-full max-w-(--chat-max) flex-col gap-4 px-6 pt-8 pb-[max(2rem,10vh)]">
         <header className="studio-new-head animate-enter">
-          <span className="studio-eyebrow">
+          <span className="studio-start-eyebrow">
             <DeckEmblem compact />
             New thread
           </span>

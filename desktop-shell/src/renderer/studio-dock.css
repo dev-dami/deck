@@ -1,0 +1,424 @@
+/* ── Studio dock ──
+   The workspace's pane headers, the side panel and the terminal as one
+   dock (layout/Workspace.tsx, ui/RightPanel.tsx): straight tabs with an
+   accent underline under the open one, and the actions that touch the
+   dock — add, pin, close — told apart by shape and by colour. Opaque
+   surfaces, 6 to 10px corners, no glass and no capsules, so the panes
+   read as one studio.
+
+   The studio theme hands the colours in: --studio-accent (a blue that
+   stays readable as text), --studio-tint (its soft ground), --studio-line,
+   --studio-panel, --studio-canvas, --studio-raised and --studio-solid (a
+   blue under white text). Each falls back to the theme's own token, so the
+   dock still reads in Deck's other themes and in the light mode. */
+
+.workspace,
+.shell {
+  --dock-accent: var(--studio-accent, var(--primary));
+  --dock-tint: var(--studio-tint, color-mix(in oklab, var(--primary) 14%, transparent));
+  --dock-line: var(--studio-line, var(--hairline));
+  --dock-panel: var(--studio-panel, var(--surface-1));
+  --dock-canvas: var(--studio-canvas, var(--canvas));
+  --dock-raised: var(--studio-raised, var(--surface-2));
+  --dock-solid: var(--studio-solid, var(--primary));
+  --dock-on-solid: var(--primary-foreground);
+  --dock-ink: var(--foreground);
+  --dock-ink-muted: var(--muted-foreground);
+  --dock-ink-faint: var(--text-faint);
+  /* 6px on a small control, 8px on a card or a tool, 10px on a dock. */
+  --dock-xs: 6px;
+  --dock-sm: 8px;
+  --dock-md: 10px;
+  --dock-fast: 120ms var(--ease, cubic-bezier(0.32, 0.72, 0, 1));
+  --dock-slow: 180ms var(--ease, cubic-bezier(0.32, 0.72, 0, 1));
+}
+
+/* The ground between the docks. */
+.workspace {
+  background-color: var(--dock-canvas);
+}
+
+/* ── A pane's sheet ──
+   `.sheet` draws its rim and shadow from these, so the dock takes the
+   studio's line and leaves its shadow to the focus ring. */
+.workspace .stack.studio-pane-dock {
+  --sheet-shadow: 0 0 #0000;
+  --sheet-rim: var(--dock-line);
+  --sheet-edge: none;
+  background-color: var(--dock-panel);
+  border-radius: var(--dock-md);
+}
+/* The conversation stays the sheet on the canvas; the rest of the dock is
+   quieter than it. */
+.workspace .stack.studio-pane-dock[data-stack="room"] {
+  background-color: var(--dock-canvas);
+}
+
+/* ── The head ──
+   One row: the tabs, then the dock's own actions. The strip scrolls under
+   the head when a stack holds more tabs than fit, so the head itself never
+   pushes the sheet sideways. */
+.workspace .studio-head {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  flex: none;
+  height: 44px;
+  min-width: 0;
+  padding-inline: 6px;
+  background-color: var(--dock-panel);
+  border-bottom: 1px solid var(--dock-line);
+  overflow: hidden;
+}
+/* The terminal's head is the same row, a step tighter. */
+.workspace .studio-head[data-compact] {
+  height: 36px;
+  padding-inline: 4px;
+}
+
+.workspace .studio-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.workspace .studio-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+/* A tab is a strip of the head: no capsule, no fill until it is hovered,
+   and a straight underline under the open one. */
+.workspace .studio-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 100%;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--dock-ink-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition:
+    color var(--dock-fast),
+    background-color var(--dock-fast);
+}
+.workspace .studio-tab::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--dock-accent);
+  opacity: 0;
+  transform: scaleX(0.55);
+  transition:
+    opacity var(--dock-slow),
+    transform var(--dock-slow);
+}
+.workspace .studio-tab:hover {
+  background-color: var(--hover);
+  color: var(--dock-ink);
+}
+.workspace .studio-tab[data-active] {
+  color: var(--dock-accent);
+  font-weight: 500;
+  background-color: var(--dock-tint);
+}
+.workspace .studio-tab[data-active]::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+.workspace .studio-tab:focus-visible {
+  border-radius: var(--dock-xs);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--dock-accent) 55%, transparent);
+}
+.workspace .studio-tab-icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  opacity: 0.9;
+}
+.workspace .studio-tab[data-active] .studio-tab-icon {
+  opacity: 1;
+}
+.workspace .studio-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A terminal's tab carries its own close; it shows on the open tab and on
+   hover, and stays in the tab's focus order. */
+.workspace .studio-tab-close {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-inline-start: 1px;
+  border: 0;
+  border-radius: 4px;
+  background-color: transparent;
+  color: var(--dock-ink-muted);
+  opacity: 0;
+  cursor: pointer;
+  outline: none;
+  transition:
+    opacity var(--dock-fast),
+    background-color var(--dock-fast),
+    color var(--dock-fast);
+}
+.workspace .studio-tab[data-active] .studio-tab-close,
+.workspace .studio-tab:hover .studio-tab-close,
+.workspace .studio-tab:focus-within .studio-tab-close {
+  opacity: 1;
+}
+.workspace .studio-tab-close:hover {
+  background-color: var(--dock-raised);
+  color: var(--dock-ink);
+}
+.workspace .studio-tab-close:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--dock-accent) 60%, transparent);
+  opacity: 1;
+}
+/* A terminal's tab is a wrapper around its open button, so the ring lands
+   on the strip rather than inside it. */
+.workspace .studio-tab > button {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.workspace .studio-tab:has(> button:focus-visible) {
+  border-radius: var(--dock-xs);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--dock-accent) 55%, transparent);
+}
+
+/* ── The actions ──
+   A rule separates what arranges the dock from what ends it. */
+.workspace .studio-pane-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  margin-inline-start: 4px;
+  padding-inline-start: 4px;
+  border-left: 1px solid var(--dock-line);
+}
+.workspace .studio-act {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 0;
+  border-radius: var(--dock-xs);
+  background-color: transparent;
+  color: var(--dock-ink-muted);
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--dock-fast),
+    color var(--dock-fast);
+}
+.workspace .studio-act svg {
+  width: 14px;
+  height: 14px;
+}
+.workspace .studio-act:hover {
+  background-color: var(--dock-raised);
+  color: var(--dock-ink);
+}
+.workspace .studio-act:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--dock-accent) 55%, transparent);
+}
+/* The pin holds the panel wide: it wears the accent while it is engaged. */
+.workspace .studio-act[data-pinned] {
+  background-color: var(--dock-tint);
+  color: var(--dock-accent);
+}
+/* Closing the dock is the one action that reads as an end. */
+.workspace .studio-act--close:hover {
+  background-color: color-mix(in oklab, var(--destructive) 14%, transparent);
+  color: var(--destructive-foreground);
+}
+/* The add sits at the tabs' end, before the rule, where the pages open. */
+.workspace .studio-add {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding-inline: 2px;
+}
+
+/* A count a tab carries (the queue's Tasks): a small plate, not a pill. */
+.studio-pane-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 4px;
+  border-radius: 4px;
+  background-color: var(--dock-tint);
+  color: var(--dock-accent);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* ── The panel under its tabs ──
+   A view's own tool row and the cards it lists, on the dock's surfaces. */
+.workspace .studio-panel-body {
+  background-color: var(--dock-panel);
+}
+.workspace .studio-pane-bar {
+  height: 34px;
+  padding-inline: 10px;
+  border-bottom: 1px solid var(--dock-line);
+  background-color: var(--dock-panel);
+  color: var(--dock-ink-muted);
+  gap: 8px;
+}
+.workspace .studio-pane-bar :is(button, a) {
+  border-radius: var(--dock-xs);
+}
+.workspace .studio-file {
+  border: 1px solid var(--dock-line);
+  border-radius: var(--dock-sm);
+  background-color: var(--dock-panel);
+  box-shadow: none;
+}
+.workspace .studio-file > .file-head {
+  background-color: var(--dock-panel);
+  border-radius: var(--dock-sm) var(--dock-sm) 0 0;
+  transition: background-color var(--dock-fast);
+}
+.workspace .studio-file > .file-head:hover {
+  background-color: var(--dock-raised);
+}
+.workspace .studio-file .file-revert {
+  border-radius: var(--dock-xs);
+}
+
+/* ── Floating over the conversation ──
+   A pane too wide for its split, or one the person floats, keeps its
+   opaque surface: the room behind it dims instead of showing through. */
+.workspace .split[data-overlay] > .pane-float {
+  border-radius: var(--dock-md);
+  box-shadow: 0 18px 44px -20px rgb(0 0 0 / 0.45);
+}
+:root .workspace .stack.studio-pane-dock[data-float]::before {
+  background-color: var(--dock-panel);
+  background-image: none;
+  outline: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-radius: inherit;
+}
+.workspace .studio-shade {
+  background-color: color-mix(in oklab, var(--dock-canvas) 62%, transparent);
+}
+
+/* ── The pane a drag would land in ── */
+.workspace .drop-zone {
+  border: 1px solid var(--dock-accent);
+  border-radius: var(--dock-sm);
+  background-color: var(--dock-tint);
+  color: var(--dock-accent);
+}
+.workspace .drop-zone > span {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background-color: var(--dock-solid);
+  color: var(--dock-on-solid);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+.workspace .drag-ghost {
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--dock-line);
+  border-radius: var(--dock-xs);
+  background-color: var(--dock-panel);
+  color: var(--dock-ink);
+  font-size: 0.6875rem;
+  box-shadow: 0 12px 28px -16px rgb(0 0 0 / 0.4);
+}
+
+/* ── The divider, and the conversation's grip ──
+   Both are pointer handles: a hairline until the pointer is on it, then
+   the accent, drawn as a straight mark rather than a capsule. */
+.workspace .pane-divider > span {
+  background-color: var(--dock-accent);
+  border-radius: 1px;
+  opacity: 0;
+  transition: opacity var(--dock-fast);
+}
+.workspace .pane-divider:hover > span,
+.workspace .pane-divider:focus-visible > span {
+  opacity: 0.6;
+}
+.workspace .pane-divider:focus-visible {
+  outline: none;
+}
+.workspace .pane-grip > span {
+  background-color: var(--dock-accent);
+  border-radius: 1px;
+  opacity: 0;
+  transition: opacity var(--dock-fast);
+}
+.workspace .pane-grip:hover > span,
+.workspace .pane-grip:focus-visible > span {
+  opacity: 0.6;
+}
+
+/* A narrow window keeps the same row with less room around it. */
+@media (max-width: 640px) {
+  .workspace .studio-head {
+    height: 40px;
+    padding-inline: 4px;
+  }
+  .workspace .studio-head[data-compact] {
+    height: 34px;
+  }
+  .workspace .studio-tab {
+    padding-inline: 8px;
+  }
+  .workspace .studio-act {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+/* Motion is a courtesy: the dock still reads without it. */
+@media (prefers-reduced-motion: reduce) {
+  .workspace .studio-tab,
+  .workspace .studio-tab::after,
+  .workspace .studio-tab-close,
+  .workspace .studio-act,
+  .workspace .studio-file > .file-head,
+  .workspace .pane-divider > span,
+  .workspace .pane-grip > span {
+    transition: none;
+  }
+}
+:root[data-motion="reduced"] .workspace :is(.studio-tab, .studio-tab::after, .studio-tab-close, .studio-act, .studio-file > .file-head, .pane-divider > span, .pane-grip > span) {
+  transition: none;
+}

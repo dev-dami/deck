@@ -103,7 +103,7 @@ export function StartFailed({
           Deck did not start in <span className="font-mono">{base(failure.dir)}</span>.
         </span>
       </p>
-      <pre className="studio-log max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-2xs text-muted-foreground">
+      <pre className="studio-start-log max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-2xs text-muted-foreground">
         {failure.lines.length > 0 ? failure.lines.join("\n") : failure.message}
       </pre>
       <div className="flex gap-2">

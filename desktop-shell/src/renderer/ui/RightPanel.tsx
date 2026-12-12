@@ -44,7 +44,6 @@ import { SideChat } from "./SideChat";
 import { TasksPanel } from "./TasksPanel";
 import { WorkPanel } from "./WorkPanel";
 import { actionToast } from "./Toasts";
-import { Badge } from "./kit/badge";
 import { Button } from "./kit/button";
 import { PathTail } from "./kit/path";
 import { Confirm } from "./kit/dialog";
@@ -118,10 +117,10 @@ function FileSection({
     if (focus) ref.current?.scrollIntoView({ block: "start" });
   }, [focus]);
   return (
-    <div ref={ref} className="file mb-2.5 overflow-clip rounded-(--radius-card) border border-hairline bg-surface-1/50 shadow-card last:mb-0">
+    <div ref={ref} className="file studio-file mb-2.5 rounded-(--radius-card) overflow-clip last:mb-0">
       <div
         className={cn(
-          "file-head group/head sticky top-0 z-10 flex h-9 items-center bg-surface-1 pr-1.5 transition-colors hover:bg-surface-2/80",
+          "file-head group/head sticky top-0 z-10 flex h-9 items-center pr-1.5",
           open && "border-hairline border-b",
         )}
       >
@@ -155,10 +154,10 @@ function FileSection({
   );
 }
 
-// The language of a changed file, in a subtle pill.
+// The language of a changed file, in a small plate.
 function FileLang({ path }: { path: string }) {
   const lang = langOf(path);
-  return lang === null ? null : <span className="file-lang shrink-0 rounded bg-hover px-1 py-0.5 font-mono text-3xs text-faint leading-none">{langName(lang)}</span>;
+  return lang === null ? null : <span className="file-lang shrink-0 rounded-[4px] bg-hover px-1 py-0.5 font-mono text-3xs text-faint leading-none">{langName(lang)}</span>;
 }
 
 function Changes({
@@ -184,7 +183,7 @@ function Changes({
   const allClosed = files !== null && files.length > 0 && files.every((f) => closed[f.path] === true);
   return (
     <section aria-label="Changes" className="flex min-h-0 flex-1 flex-col">
-      <PanelBar className="justify-start">
+      <PanelBar className="studio-pane-bar justify-start">
         <span className="font-medium text-foreground">All changes</span>
         {files !== null && files.length > 0 && (
           <span className="font-mono tabular-nums">
@@ -347,7 +346,11 @@ export function PanelPane({
   // A wide pane shows a diff split and the graph whole.
   const [measure, wide] = useWide();
   return (
-    <div ref={measure} className={cn("panel-body flex min-h-0 flex-1 flex-col", panel === "graph" ? "overflow-hidden" : "overflow-y-auto")} data-panel={panel}>
+    <div
+      ref={measure}
+      className={cn("panel-body studio-panel-body flex min-h-0 flex-1 flex-col", panel === "graph" ? "overflow-hidden" : "overflow-y-auto")}
+      data-panel={panel}
+    >
       {panel === "preview" ? (
         // A dev server belongs to the project, not to one thread.
         c.project === undefined ? (
@@ -457,7 +460,7 @@ export function PanelPane({
 // The badge a view's tab carries: Tasks counts the room's queue.
 export function PanelBadge({ c, panel, sid }: { c: DeckClient; panel: Panel; sid: string | null }) {
   const queued = useAppSlice(c.store, (s) => (sid === null || panel !== "tasks" ? 0 : (s.queue[sid]?.length ?? 0)));
-  return queued > 0 ? <Badge variant="muted">{queued}</Badge> : null;
+  return queued > 0 ? <span className="studio-pane-count">{queued}</span> : null;
 }
 
 const NO_ROSTER: AgentLine[] = [];
