@@ -31,7 +31,7 @@ function RowIndex({ kinds, theme, live }: { kinds: string[]; theme: Theme | null
     // It gives way to the row's hover actions, which sit over its end.
     <span
       className={cn(
-        "kind-stack inline-flex shrink-0 items-center font-mono text-2xs group-focus-within/sidebar-row:hidden group-hover/sidebar-row:hidden",
+        "kind-stack inline-flex shrink-0 items-center font-mono text-2xs group-has-[:focus-visible]/sidebar-row:hidden group-hover/sidebar-row:hidden",
         !live && "opacity-50",
       )}
     >
@@ -179,7 +179,7 @@ export const ThreadRow = memo(function ThreadRow({
     "session-main group/sidebar-row relative block w-full cursor-pointer overflow-hidden rounded-(--row-radius) text-left outline-none transition-colors select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     active ? "bg-selected text-foreground" : "hover:bg-hover",
   );
-  const mark = <Mark state={state} label={label} />;
+  const mark = <span aria-hidden className="contents"><Mark state={state} label={label} /></span>;
   const title = renaming ? (
     <input
       autoFocus
@@ -204,6 +204,7 @@ export const ThreadRow = memo(function ThreadRow({
     />
   ) : (
     <span
+      aria-hidden
       className={cn(
         "session-title min-w-0 flex-1 truncate text-sm",
         active ? "font-semibold" : unread ? "font-medium" : "font-normal",
@@ -219,13 +220,14 @@ export const ThreadRow = memo(function ThreadRow({
   const statusSlot = (
     <span
       className={cn(
-        "relative flex h-5 min-w-6 shrink-0 items-center justify-end group-focus-within/sidebar-row:min-w-12 group-hover/sidebar-row:min-w-12",
-        confirm && "min-w-[5.75rem] group-focus-within/sidebar-row:min-w-[5.75rem] group-hover/sidebar-row:min-w-[5.75rem]",
+        "relative flex h-5 min-w-6 shrink-0 items-center justify-end group-has-[:focus-visible]/sidebar-row:min-w-12 group-hover/sidebar-row:min-w-12",
+        confirm && "min-w-[5.75rem] group-has-[:focus-visible]/sidebar-row:min-w-[5.75rem] group-hover/sidebar-row:min-w-[5.75rem]",
       )}
     >
       <span
+        aria-hidden
         className={cn(
-          "flex items-center text-2xs text-faint tabular-nums transition-opacity group-focus-within/sidebar-row:pointer-events-none group-focus-within/sidebar-row:opacity-0 group-hover/sidebar-row:pointer-events-none group-hover/sidebar-row:opacity-0",
+          "flex items-center text-2xs text-faint tabular-nums transition-opacity group-has-[:focus-visible]/sidebar-row:pointer-events-none group-has-[:focus-visible]/sidebar-row:opacity-0 group-hover/sidebar-row:pointer-events-none group-hover/sidebar-row:opacity-0",
           confirm && "pointer-events-none opacity-0",
         )}
       >
@@ -239,7 +241,7 @@ export const ThreadRow = memo(function ThreadRow({
       </span>
       <span
         className={cn(
-          "pointer-events-none absolute inset-y-0 right-0 z-20 flex items-center gap-px opacity-0 transition-opacity group-focus-within/sidebar-row:pointer-events-auto group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:pointer-events-auto group-hover/sidebar-row:opacity-100",
+          "pointer-events-none absolute inset-y-0 right-0 z-20 flex items-center gap-px opacity-0 transition-opacity group-has-[:focus-visible]/sidebar-row:pointer-events-auto group-has-[:focus-visible]/sidebar-row:opacity-100 group-hover/sidebar-row:pointer-events-auto group-hover/sidebar-row:opacity-100",
           confirm && "pointer-events-auto opacity-100",
         )}
       >
@@ -341,7 +343,7 @@ export const ThreadRow = memo(function ThreadRow({
       aria-label={sessionTitle(s)}
       title={[sessionTitle(s), label || (state && STATUS[state].label), branch, ...kinds].filter(Boolean).join(" · ")}
       aria-current={active ? "page" : undefined}
-      aria-description={[depth > 0 && "Sub-thread", unread && "Unread", state && STATUS[state].label, label].filter(Boolean).join(", ") || undefined}
+      aria-description={[depth > 0 && "Sub-thread", unread && "Unread", state && STATUS[state].label, label, relativeTime(s.updated_at, now)].filter(Boolean).join(", ") || undefined}
       className="absolute inset-0 z-10 cursor-pointer rounded-(--row-radius) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       onClick={onOpen}
       onDoubleClick={() => setRenaming(true)}
@@ -384,10 +386,11 @@ export const ThreadRow = memo(function ThreadRow({
           </div>
           {label !== "" && (
             <span
+              aria-hidden
               className={cn(
                 "status-label mt-0.5 truncate pl-4.5 text-2xs leading-snug",
                 state === "needs-you" ? "text-warning-foreground/90" : "text-faint",
-                showLabel ? "block" : "hidden group-focus-within/sidebar-row:block group-hover/sidebar-row:block",
+                showLabel ? "block" : "hidden group-has-[:focus-visible]/sidebar-row:block group-hover/sidebar-row:block",
               )}
             >
               {label}
@@ -417,6 +420,7 @@ export const ThreadRow = memo(function ThreadRow({
             </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
               <span
+                aria-hidden={label !== ""}
                 className={cn(
                   "min-w-0 flex-1 truncate",
                   label !== "" ? (state === "needs-you" ? "status-label text-2xs text-warning-foreground/90" : "status-label text-2xs text-faint") : "text-faint",

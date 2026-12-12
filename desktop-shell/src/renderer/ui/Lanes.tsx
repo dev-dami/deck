@@ -244,7 +244,7 @@ function AgentChip({
             {agentName(lane.name)}
           </span>
           <AgentRole role={lane.role} className="max-w-32 text-2xs" />
-          {lane.parent !== "" && <span className="lane-parent min-w-0 max-w-24 shrink-[3] truncate text-3xs text-faint">by {atName(lane.parent)}</span>}
+          {lane.parent !== "" && <span className={cn("lane-parent min-w-0 max-w-24 truncate text-3xs text-faint", lane.branch !== "" && "sr-only")}>by {atName(lane.parent)}</span>}
           {/* The branch of its own worktree: it works apart from the shared tree. */}
           {lane.branch !== "" && (
             <span className="lane-branch flex max-w-28 shrink-0 items-center gap-0.5 rounded-full bg-hover px-1.5 font-mono text-3xs text-muted-foreground" title={`Works on its own worktree, branch ${lane.branch}`}>
