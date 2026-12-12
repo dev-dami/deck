@@ -210,8 +210,16 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
     const k = side.length;
     const n = side.indexOf(i);
     const cross = row ? size.h - top - 12 - reserve : size.w - 24;
-    const each = (cross - GAP * (k - 1)) / k;
-    const at = (row ? top : 12) + n * (each + GAP);
+    const available = cross - GAP * (k - 1);
+    // In a two-tool overlay leave more room for reviewing code.
+    const weights = side.map((j) => {
+      if (!showReturn || k !== 2 || available < 320) return 1;
+      const tools = panesOf(node.children[j] as Node).filter(ctx.vis);
+      return tools.length && tools.every(isTerminal) ? 2 : 3;
+    });
+    const unit = available / weights.reduce((sum, w) => sum + w, 0);
+    const each = unit * (weights[n] ?? 1);
+    const at = (row ? top : 12) + n * GAP + unit * weights.slice(0, n).reduce((sum, w) => sum + w, 0);
     return row
       ? { position: "absolute", top: at, height: each, [start ? "left" : "right"]: 12, width: aboveComposer && total < FLOAT_W + 200 && side.length === idx.length - 1 ? total - 24 : Math.min(px, total - 24), zIndex: 30 }
       : { position: "absolute", left: at, width: each, [start ? "top" : "bottom"]: start ? top : 12, height: Math.min(px, total - 24 - top), zIndex: 30 };
@@ -225,7 +233,7 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
       {showReturn && (
         <button
           type="button"
-          className="absolute left-3 z-30 h-7 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground"
+          className="absolute inset-x-0 z-30 h-8 bg-background px-4 text-left text-xs font-medium text-foreground hover:bg-selected"
           style={{ top: HEADER }}
           onClick={() => {
             if (floatingTools.some(isTerminal)) ctx.ops.hide("terminal");

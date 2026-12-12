@@ -490,6 +490,10 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
             <ArrowLeft />
             Back to threads
           </button>
+          <button type="button" className={navRow(false)} onClick={actions.onNew}>
+            <SquarePen />
+            New thread
+          </button>
           <div className="px-3 pt-3.5 pb-1 font-semibold text-2xs text-faint tracking-wide">Settings</div>
           <ul className="flex flex-col gap-0.5" aria-label="Settings sections">
             {SETTINGS_SECTIONS.map((x) => (

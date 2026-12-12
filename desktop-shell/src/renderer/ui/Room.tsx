@@ -577,7 +577,6 @@ export function Room({
                       />
                       {api !== undefined && <RoomLevel api={api} sessionId={open.id} onError={toast} />}
                     </span>
-                    <span aria-hidden className="studio-bar-sep mx-1 h-4 w-px shrink-0 bg-hairline-strong" />
                     {roomLead !== null &&
                       leadPicker(
                         roomLead,

@@ -73,6 +73,9 @@ function Row({
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="inbox-label min-w-0 truncate font-medium text-sm">{item.label}</span>
+          {item.approval?.agent && (
+            <span className="max-w-[35%] truncate rounded bg-selected px-1.5 py-0.5 text-xs" title="Requesting agent">{item.approval.agent}</span>
+          )}
           {item.at > 0 && <span className="ml-auto shrink-0 text-2xs text-faint tabular-nums">{relativeTime(new Date(item.at).toISOString(), now)}</span>}
         </div>
         <div className="-mt-1 flex min-w-0 items-center gap-1.5 text-2xs text-faint">
@@ -110,7 +113,7 @@ function Row({
                 <Button
                   key={d.decision}
                   size="xs"
-                  variant={d.decision === "allow" ? strong(true) : d.decision === "deny" ? "ghost-muted" : "outline"}
+                  variant={d.decision === "allow" ? strong(true) : "ghost-muted"}
                   onMouseDown={keep}
                   onClick={(e) => {
                     e.stopPropagation();
