@@ -309,6 +309,13 @@ for (const width of [1360, 860]) {
     if (width === 860) {
       expect(await page.locator(".stack[data-float]").count()).toBeGreaterThan(0);
       expect(r.width).toBeGreaterThan(480);
+      const message = page.getByRole("textbox", { name: "Message" });
+      await message.click();
+      await message.fill("one\ntwo\nthree\nfour");
+      await expect.poll(async () => {
+        const top = (await box(page.locator(".composer-box"))).y;
+        return page.locator(".stack[data-float]").evaluateAll((panes, y) => panes.every((pane) => pane.getBoundingClientRect().bottom <= y), top);
+      }).toBe(true);
     } else {
       expect(await page.locator(".stack[data-float]").count()).toBe(0);
     }

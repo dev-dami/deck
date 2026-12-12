@@ -158,6 +158,31 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
   // conversation at the top floats over it at any width.
   const floatAll = ctx.float && root && row && idx.some((i) => i !== primary);
   const overlay = idx.length > 1 && total > 0 && (total + 0.5 < need || floatAll);
+  // Reserve the composer's actual height, including wrapped controls and
+  // multiline drafts. Only the conversation behind floating panes is dimmed.
+  const shade = useRef<HTMLDivElement>(null);
+  const [composerSpace, setComposerSpace] = useState(0);
+  const aboveComposer = overlay && row && withRoom !== undefined;
+  useLayoutEffect(() => {
+    const split = shade.current?.parentElement;
+    const composer = split?.querySelector(".room-sheet .composer");
+    if (!aboveComposer || !split || !composer) {
+      setComposerSpace(0);
+      return;
+    }
+    const measureComposer = () => {
+      const area = split.getBoundingClientRect();
+      const bounds = composer.getBoundingClientRect();
+      setComposerSpace(bounds.height ? Math.max(0, Math.ceil(area.bottom - bounds.top)) : 0);
+    };
+    measureComposer();
+    const observer = new ResizeObserver(measureComposer);
+    observer.observe(composer);
+    observer.observe(split);
+    return () => observer.disconnect();
+  }, [aboveComposer, withRoom, node.id]);
+  const reserve = aboveComposer ? Math.min(composerSpace, Math.max(0, size.h - HEADER - 180)) : 0;
+
   const shownSum = idx.reduce((a, i) => a + (sizes[i] ?? 0), 0) || 1;
   const avail = Math.max(1, total - GAP * Math.max(0, idx.length - 1));
 
@@ -182,18 +207,18 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
     const side = idx.filter((j) => j !== primary && j < primary === start);
     const k = side.length;
     const n = side.indexOf(i);
-    const cross = row ? size.h - top - 12 : size.w - 24;
+    const cross = row ? size.h - top - 12 - reserve : size.w - 24;
     const each = (cross - GAP * (k - 1)) / k;
     const at = (row ? top : 12) + n * (each + GAP);
     return row
-      ? { position: "absolute", top: at, height: each, [start ? "left" : "right"]: 12, width: Math.min(px, total - 24), zIndex: 30 }
+      ? { position: "absolute", top: at, height: each, [start ? "left" : "right"]: 12, width: aboveComposer && total < FLOAT_W + 200 && side.length === idx.length - 1 ? total - 24 : Math.min(px, total - 24), zIndex: 30 }
       : { position: "absolute", left: at, width: each, [start ? "top" : "bottom"]: start ? top : 12, height: Math.min(px, total - 24 - top), zIndex: 30 };
   };
 
   return (
     <div ref={measure} className={cn("split relative flex min-h-0 min-w-0 flex-1", row ? "flex-row" : "flex-col")} data-split={node.dir} data-overlay={overlay ? "" : undefined}>
       {overlay && withRoom !== undefined && (
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-black/25 backdrop-blur-xs" style={{ top: HEADER }} />
+        <div ref={shade} aria-hidden className="pointer-events-none absolute inset-x-0 z-20 bg-black/25 backdrop-blur-xs" style={{ top: HEADER, bottom: reserve }} />
       )}
       {node.children.map((c, i) => {
         const prev = idx.filter((j) => j < i).pop();
