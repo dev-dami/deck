@@ -57,7 +57,8 @@ test("a plan-mode reply shows a plan card, and Approve switches the mode and sen
   await expect(card).toBeVisible();
   await expect(card.locator(".plan-heading")).toHaveText("Plan");
   // The card carries the room's corner index, as the header does.
-  await expect(card.locator(".plan-index")).toHaveText(/ main$/);
+  await expect(card.locator(".plan-index [data-agent-mark]")).toBeVisible();
+  await expect(card.locator(".plan-index")).toHaveText("main");
   await expect(page.locator(".room-index > span").last()).toHaveText("main");
   await expect(card.locator(".plan-steps li")).toHaveCount(3);
   // The prose around the plan stays prose.

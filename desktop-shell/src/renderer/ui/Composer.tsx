@@ -15,7 +15,7 @@ import {
 } from "@web/images";
 import type { Theme } from "@web/protocol";
 import { kindColour, kindMark } from "@web/theme";
-import { ArrowUp, Paperclip, Square } from "./icons";
+import { AgentMark, ArrowUp, Paperclip, Square } from "./icons";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   applySuggestion,
@@ -431,7 +431,7 @@ export function Composer({
                   className="suggest-mark grid w-4 shrink-0 place-items-center font-mono text-xs leading-none"
                   style={{ color: suggestionHue(s, kindColour) }}
                 >
-                  {s.kind !== null ? kindMark(theme, s.kind) || "●" : s.label === "all" ? "∗" : "◇"}
+                  {s.kind !== null ? <AgentMark kind={s.kind} fallback={kindMark(theme, s.kind) || "●"} className="size-3.5" /> : s.label === "all" ? "∗" : "◇"}
                 </span>
               )}
               <span

@@ -1,7 +1,7 @@
 import type { Session, Theme } from "@web/protocol";
 import type { AppState } from "@web/state";
 import { kindColour, kindMark } from "@web/theme";
-import { ArrowUp, Loader2, MessageCircleQuestion } from "./icons";
+import { AgentMark, ArrowUp, Loader2, MessageCircleQuestion } from "./icons";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DeckClient } from "../client";
 import { cn } from "../lib/cn";
@@ -138,8 +138,8 @@ export function SideChat({
                   )}
                   onClick={() => setKind(k)}
                 >
-                  <span className="font-mono" style={{ color: kindColour(k) }}>
-                    {kindMark(theme, k) || "●"}
+                  <span className="inline-grid size-3.5 shrink-0 place-items-center font-mono" style={{ color: kindColour(k) }}>
+                    <AgentMark kind={k} active={kind === k} fallback={kindMark(theme, k) || "●"} className="size-3" />
                   </span>
                   {k}
                 </button>

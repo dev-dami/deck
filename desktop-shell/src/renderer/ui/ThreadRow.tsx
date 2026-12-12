@@ -2,8 +2,8 @@ import type { Session, Theme } from "@web/protocol";
 import { sessionTitle } from "@web/state";
 import { kindColour, kindMark } from "@web/theme";
 import { relativeTime } from "@web/time";
-import { Archive, ArchiveRestore, Folder, Trash2, CornerDownRight } from "./icons";
-import { memo, useRef, useState } from "react";
+import { AgentMark, Archive, ArchiveRestore, Ellipsis, Folder } from "./icons";
+import { memo, useEffect, useRef, useState } from "react";
 import type { ArchiveOffer, ThreadChoice } from "../../shared/bridge";
 import type { RoomState, RoomStatus } from "../attention";
 import { cn } from "../lib/cn";
@@ -31,22 +31,27 @@ function RowIndex({ kinds, theme, live }: { kinds: string[]; theme: Theme | null
     // It gives way to the row's hover actions, which sit over its end.
     <span
       className={cn(
-        "kind-stack inline-flex shrink-0 items-center font-mono text-2xs transition-opacity group-focus-within/sidebar-row:opacity-0 group-hover/sidebar-row:opacity-0",
+        "kind-stack inline-flex shrink-0 items-center font-mono text-2xs group-has-[:focus-visible]/sidebar-row:hidden group-hover/sidebar-row:hidden",
         !live && "opacity-50",
       )}
     >
       {kinds.slice(0, 3).map((k) => (
         <span key={k} className="grid size-3.5 place-items-center" style={{ color: kindColour(k) }} title={k}>
-          {kindMark(theme, k) || k.slice(0, 1)}
+          <AgentMark kind={k} active={live} fallback={kindMark(theme, k) || k.slice(0, 1)} className="size-3" />
         </span>
       ))}
     </span>
   );
 }
 
-// A row's action on hover: a tidy control that brightens.
+// A row's action on hover: a bare glyph that brightens on a soft wash.
 const rowAction =
-  "grid size-6 cursor-pointer place-items-center rounded-(--radius-control) text-faint outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+  "grid size-6 cursor-pointer place-items-center rounded-md text-faint outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
+
+// How far each sub-thread level steps in, and where its guide sits: under
+// the parent's status dot (the row's 6px inset plus half the 12px mark).
+const STEP = 14;
+const GUIDE_AT = 12;
 
 // The row's leading mark: its state's dot. A row at rest keeps the space,
 // so every title lines up.
@@ -57,7 +62,7 @@ export function Mark({ state, label }: { state: Exclude<RoomState, "idle"> | nul
       {st !== null && (
         <span className="grid place-items-center" data-status={state} title={label || st.label}>
           <span aria-hidden className={cn("size-1.5 rounded-full", st.dot)} />
-          <span role="status" className="sr-only">
+          <span className="sr-only">
             {st.label}
           </span>
         </span>
@@ -122,12 +127,49 @@ export const ThreadRow = memo(function ThreadRow({
   onMenu: () => Promise<ThreadChoice>;
 }) {
   const [renaming, setRenaming] = useState(false);
-  // A sub-thread sits indented under its parent, with ↳ before its title.
-  const indent = depth > 0 ? { paddingLeft: `${Math.min(depth, 3) * 14}px` } : undefined;
+  // A sub-thread steps in under its parent, a guide line down each level it
+  // sits under (as a tree's indent guides do).
+  const levels = Math.min(depth, 3);
+  const indent = levels > 0 ? { paddingLeft: `${levels * STEP}px` } : undefined;
+  const guides =
+    levels > 0 ? (
+      <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0">
+        {Array.from({ length: levels }, (_, i) => (
+          <span key={i} className="absolute inset-y-0.5 w-px rounded-full bg-hairline" style={{ left: `${i * STEP + GUIDE_AT}px` }} />
+        ))}
+      </span>
+    ) : null;
+  // Delete asks in place first: from the keyboard the focus moves to its
+  // Delete, and Escape or leaving the row keeps the thread.
   const [confirm, setConfirm] = useState(false);
+  const focusConfirm = useRef(false);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const surfaceRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!confirm || !focusConfirm.current) return;
+    focusConfirm.current = false;
+    confirmButton.current?.focus();
+  }, [confirm]);
+  const askDelete = () => {
+    focusConfirm.current = true;
+    setConfirm(true);
+  };
+  const keep = () => {
+    setConfirm(false);
+    surfaceRef.current?.focus();
+  };
   // The row folds away before it goes to the archive.
   const li = useRef<HTMLLIElement>(null);
   const archiveRow = () => leave(li.current, onArchive);
+  // The native menu, from a right click, the ⋯ button or the keyboard's
+  // menu key.
+  const openMenu = () =>
+    void onMenu().then((choice) => {
+      if (choice === "rename") setRenaming(true);
+      else if (choice === "archive") archiveRow();
+      else if (choice === "unarchive") onUnarchive?.();
+      else if (choice === "delete") onDelete();
+    });
   const state = status === undefined || status.state === "idle" ? null : status.state;
   const label = status?.label ?? "";
   const recede = !active && state === null && !unread;
@@ -137,7 +179,7 @@ export const ThreadRow = memo(function ThreadRow({
     "session-main group/sidebar-row relative block w-full cursor-pointer overflow-hidden rounded-(--row-radius) text-left outline-none transition-colors select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     active ? "bg-selected text-foreground" : "hover:bg-hover",
   );
-  const mark = <Mark state={state} label={label} />;
+  const mark = <span aria-hidden className="contents"><Mark state={state} label={label} /></span>;
   const title = renaming ? (
     <input
       autoFocus
@@ -151,44 +193,76 @@ export const ThreadRow = memo(function ThreadRow({
           const t = e.currentTarget.value.trim();
           if (t !== "") onRename(t);
           setRenaming(false);
-        } else if (e.key === "Escape") setRenaming(false);
+          surfaceRef.current?.focus();
+        } else if (e.key === "Escape") {
+          setRenaming(false);
+          surfaceRef.current?.focus();
+        }
       }}
       onBlur={() => setRenaming(false)}
-      className="min-w-0 flex-1 rounded-sm border border-input bg-card px-1 font-medium text-sm outline-none focus:border-primary/50 focus:ring-[3px] focus:ring-ring"
+      className="relative z-20 -ml-1 h-6 min-w-0 flex-1 rounded-md border border-input bg-card px-1 text-sm text-foreground outline-none focus:border-primary/50 focus:ring-[3px] focus:ring-ring"
     />
   ) : (
     <span
+      aria-hidden
       className={cn(
         "session-title min-w-0 flex-1 truncate text-sm",
         active ? "font-semibold" : unread ? "font-medium" : "font-normal",
         active || unread ? "text-foreground" : recede ? "text-foreground/78 group-hover/sidebar-row:text-foreground" : "text-foreground/92",
       )}
     >
-      {depth > 0 && <CornerDownRight aria-label="Sub-thread" className="-mt-0.5 mr-1 inline size-3 text-faint" />}
       {sessionTitle(s)}
     </span>
   );
   // The row's end: its key while Ctrl/Cmd is held, how many asks wait, or
-  // how long ago it moved. Its actions take the place on hover.
+  // how long ago it moved. Its actions take the place on hover and focus;
+  // a Delete that asks holds them until it is answered.
   const statusSlot = (
-    <span className="relative flex h-5 min-w-6 shrink-0 items-center justify-end group-focus-within/sidebar-row:min-w-12 group-hover/sidebar-row:min-w-12">
-      <span className="flex items-center text-2xs text-faint tabular-nums transition-opacity group-focus-within/sidebar-row:pointer-events-none group-focus-within/sidebar-row:opacity-0 group-hover/sidebar-row:pointer-events-none group-hover/sidebar-row:opacity-0">
+    <span
+      className={cn(
+        "relative flex h-5 min-w-6 shrink-0 items-center justify-end group-has-[:focus-visible]/sidebar-row:min-w-12 group-hover/sidebar-row:min-w-12",
+        confirm && "min-w-[5.75rem] group-has-[:focus-visible]/sidebar-row:min-w-[5.75rem] group-hover/sidebar-row:min-w-[5.75rem]",
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "flex items-center text-2xs text-faint tabular-nums transition-opacity group-has-[:focus-visible]/sidebar-row:pointer-events-none group-has-[:focus-visible]/sidebar-row:opacity-0 group-hover/sidebar-row:pointer-events-none group-hover/sidebar-row:opacity-0",
+          confirm && "pointer-events-none opacity-0",
+        )}
+      >
         {digit !== null ? (
-          <span className="row-digit font-medium text-2xs text-foreground">{digit}</span>
+          <span className="row-digit grid h-4 min-w-4 place-items-center rounded-[5px] bg-hover px-1 font-medium text-2xs text-foreground">{digit}</span>
         ) : state === "needs-you" && s.pending > 1 ? (
           <Tick value={s.pending} className="font-medium text-warning-foreground" />
         ) : (
           relativeTime(s.updated_at, now)
         )}
       </span>
-      <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center opacity-0 transition-opacity group-focus-within/sidebar-row:pointer-events-auto group-focus-within/sidebar-row:opacity-100 group-hover/sidebar-row:pointer-events-auto group-hover/sidebar-row:opacity-100">
+      <span
+        className={cn(
+          "pointer-events-none absolute inset-y-0 right-0 z-20 flex items-center gap-px opacity-0 transition-opacity group-has-[:focus-visible]/sidebar-row:pointer-events-auto group-has-[:focus-visible]/sidebar-row:opacity-100 group-hover/sidebar-row:pointer-events-auto group-hover/sidebar-row:opacity-100",
+          confirm && "pointer-events-auto opacity-100",
+        )}
+      >
         {confirm ? (
-          <span className="flex items-center gap-0.5 text-xs">
+          <span
+            className="-mr-1 flex items-center gap-0.5 text-xs"
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.preventDefault();
+              e.stopPropagation();
+              keep();
+            }}
+          >
             <button
+              ref={confirmButton}
               type="button"
-              className="h-5 cursor-pointer px-1 font-medium text-destructive-foreground hover:underline"
+              aria-label={`Delete ${sessionTitle(s)} for good`}
+              className="h-5 cursor-pointer rounded-md px-1.5 font-medium text-destructive-foreground outline-none transition-colors hover:bg-destructive/12 focus-visible:ring-2 focus-visible:ring-ring"
               onClick={(e) => {
                 e.stopPropagation();
+                setConfirm(false);
                 onDelete();
               }}
             >
@@ -196,10 +270,10 @@ export const ThreadRow = memo(function ThreadRow({
             </button>
             <button
               type="button"
-              className="h-5 cursor-pointer px-1 text-muted-foreground hover:text-foreground"
+              className="h-5 cursor-pointer rounded-md px-1.5 text-muted-foreground outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               onClick={(e) => {
                 e.stopPropagation();
-                setConfirm(false);
+                keep();
               }}
             >
               Keep
@@ -227,7 +301,7 @@ export const ThreadRow = memo(function ThreadRow({
                 aria-label={`Archive ${sessionTitle(s)}`}
                 title={archive === "on" ? "Archive thread" : "Stop its agents to archive it"}
                 aria-disabled={archive !== "on"}
-                className={cn(rowAction, "aria-disabled:cursor-default aria-disabled:opacity-40")}
+                className={cn(rowAction, "aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent")}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (archive === "on") archiveRow();
@@ -238,15 +312,16 @@ export const ThreadRow = memo(function ThreadRow({
             )}
             <button
               type="button"
-              aria-label={`Delete ${sessionTitle(s)}`}
-              title="Delete thread"
+              aria-label={`More actions for ${sessionTitle(s)}`}
+              aria-haspopup="menu"
+              title="Rename, archive or delete (right-click, F2, Delete)"
               className={cn(rowAction, "-mr-1")}
               onClick={(e) => {
                 e.stopPropagation();
-                setConfirm(true);
+                openMenu();
               }}
             >
-              <Trash2 className="size-3.5" />
+              <Ellipsis weight="bold" className="size-3.5" />
             </button>
           </>
         )}
@@ -258,37 +333,51 @@ export const ThreadRow = memo(function ThreadRow({
       {branch}
     </span>
   );
+  // Keep the open target separate from rename, archive and delete controls.
+  const openButton = (
+    <button
+      ref={surfaceRef}
+      type="button"
+      data-nav="row"
+      data-depth={depth}
+      aria-label={sessionTitle(s)}
+      title={[sessionTitle(s), label || (state && STATUS[state].label), branch, ...kinds].filter(Boolean).join(" · ")}
+      aria-current={active ? "page" : undefined}
+      aria-description={[depth > 0 && "Sub-thread", unread && "Unread", state && STATUS[state].label, label, relativeTime(s.updated_at, now)].filter(Boolean).join(", ") || undefined}
+      className="absolute inset-0 z-10 cursor-pointer rounded-(--row-radius) outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      onClick={onOpen}
+      onDoubleClick={() => setRenaming(true)}
+      onKeyDown={(e) => {
+        if (e.key === "F2") {
+          e.preventDefault();
+          setRenaming(true);
+        } else if (e.key === "Delete" || (e.key === "Backspace" && (e.metaKey || e.ctrlKey))) {
+          e.preventDefault();
+          askDelete();
+        }
+      }}
+    />
+  );
   const common = {
-    role: "button" as const,
-    tabIndex: 0,
-    "aria-label": sessionTitle(s),
-    "aria-current": active ? ("page" as const) : undefined,
-    onClick: onOpen,
-    onDoubleClick: (e: React.MouseEvent) => {
-      if ((e.target as HTMLElement).closest("button, input")) return;
-      setRenaming(true);
-    },
     onContextMenu: (e: React.MouseEvent) => {
       if ((e.target as HTMLElement).closest("input")) return;
       e.preventDefault();
-      void onMenu().then((choice) => {
-        if (choice === "rename") setRenaming(true);
-        else if (choice === "archive") archiveRow();
-        else if (choice === "unarchive") onUnarchive?.();
-        else if (choice === "delete") onDelete();
-      });
+      openMenu();
     },
-    onKeyDown: (e: React.KeyboardEvent) => {
-      if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-      e.preventDefault();
-      onOpen();
+    onMouseLeave: (e: React.MouseEvent<HTMLDivElement>) => {
+      if (confirm && !e.currentTarget.contains(document.activeElement)) setConfirm(false);
+    },
+    onBlur: (e: React.FocusEvent<HTMLDivElement>) => {
+      if (confirm && !e.currentTarget.contains(e.relatedTarget as Node | null)) setConfirm(false);
     },
   };
   if (variant === "compact") {
     return (
       <li ref={li} className={cn("session list-none", active && "open")} data-session={s.id} data-sub={depth > 0 || undefined} data-arrive={arrival(`row:${s.id}`)} style={indent}>
-        <div {...common} className={cn(surface, "flex min-h-8.5 flex-col justify-center py-1.5 pr-2 pl-2.5")}>
-          <div className="flex h-5 min-w-0 items-center gap-1.5">
+        {guides}
+        <div {...common} className={cn(surface, "flex min-h-7.5 flex-col justify-center py-0.75 pr-2 pl-1.5")}>
+          {openButton}
+          <div className="flex h-6 min-w-0 items-center gap-1.5">
             {mark}
             {title}
             {branchTag}
@@ -297,10 +386,11 @@ export const ThreadRow = memo(function ThreadRow({
           </div>
           {label !== "" && (
             <span
+              aria-hidden
               className={cn(
                 "status-label mt-0.5 truncate pl-4.5 text-2xs leading-snug",
                 state === "needs-you" ? "text-warning-foreground/90" : "text-faint",
-                showLabel ? "block" : "hidden group-focus-within/sidebar-row:block group-hover/sidebar-row:block",
+                showLabel ? "block" : "hidden group-has-[:focus-visible]/sidebar-row:block group-hover/sidebar-row:block",
               )}
             >
               {label}
@@ -312,7 +402,9 @@ export const ThreadRow = memo(function ThreadRow({
   }
   return (
     <li ref={li} className={cn("session list-none", active && "open")} data-session={s.id} data-sub={depth > 0 || undefined} data-arrive={arrival(`row:${s.id}`)} style={indent}>
+      {guides}
       <div {...common} className={surface}>
+        {openButton}
         <div className={cn("relative flex gap-1.5 py-2 pr-2 pl-2.5", hideProject ? "min-h-[3.5rem]" : "min-h-[4.5rem]")}>
           <span className="flex h-5 shrink-0 items-center">{mark}</span>
           <div className="flex min-w-0 flex-1 flex-col">
@@ -328,6 +420,7 @@ export const ThreadRow = memo(function ThreadRow({
             </div>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs">
               <span
+                aria-hidden={label !== ""}
                 className={cn(
                   "min-w-0 flex-1 truncate",
                   label !== "" ? (state === "needs-you" ? "status-label text-2xs text-warning-foreground/90" : "status-label text-2xs text-faint") : "text-faint",

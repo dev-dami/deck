@@ -1,5 +1,5 @@
 import { kindColour } from "@web/theme";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Copy, ExternalLink, FolderPlus, Laptop, Loader2, RefreshCw, RotateCcw, ScrollText } from "./icons";
+import { AgentMark, ArrowLeft, ArrowRight, Check, CircleAlert, Copy, ExternalLink, FolderPlus, Laptop, Loader2, RefreshCw, RotateCcw, ScrollText } from "./icons";
 import { type ComponentProps, type CSSProperties, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentClis, DeckBridge } from "../../shared/bridge";
 import { cn } from "../lib/cn";
@@ -30,10 +30,10 @@ export const stagger = (i: number): CSSProperties => ({ animationDelay: `${i * 6
 
 // An agent kind's glyph in its hue, as the room's lanes draw it: the same
 // kind wears the same glyph and hue on every page.
-export function AgentGlyph({ kind, mark, className }: { kind: string; mark: string; className?: string }) {
+export function AgentGlyph({ kind, mark, active, className }: { kind: string; mark: string; active?: boolean; className?: string }) {
   return (
     <span aria-hidden className={cn("inline-grid w-5 shrink-0 place-items-center font-mono text-sm leading-none", className)} style={{ color: kindColour(kind) }}>
-      {mark || kind.slice(0, 1)}
+      <AgentMark kind={kind} active={active} fallback={mark || kind.slice(0, 1)} className="size-[1em]" />
     </span>
   );
 }

@@ -34,6 +34,7 @@ export function SidebarFooter({
   team,
   online,
   update,
+  mod = "Ctrl ",
   onSettings,
   onUsage,
   onTeam,
@@ -47,6 +48,8 @@ export function SidebarFooter({
   // Teammates online, or null without a team link.
   online: number | null;
   update: { version: string; onRestart: () => void } | null;
+  // The shortcut modifier's label (keys.ts modKey).
+  mod?: string;
   onSettings: (s: SettingsSection | null) => void;
   onUsage: () => void;
   // null with the team off (teamGate.ts): no Team button and no presence.
@@ -63,7 +66,7 @@ export function SidebarFooter({
         size="icon-sm"
         className={footBtn}
         aria-label="Settings"
-        title="Settings"
+        title={`Settings (${mod},)`}
         aria-pressed={settings !== null}
         onClick={() => onSettings(settings === null ? "general" : null)}
       >

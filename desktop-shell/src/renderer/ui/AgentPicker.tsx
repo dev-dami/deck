@@ -6,7 +6,7 @@ import type { DeckClient } from "../client";
 import { effortDial, effortName } from "../effort";
 import { cn } from "../lib/cn";
 import { Dial, useTurn } from "./EffortDial";
-import { Check, Loader2, RefreshCw } from "./icons";
+import { AgentMark, Check, Loader2, RefreshCw } from "./icons";
 import { MenuItem } from "./kit/menu";
 
 // One choice in a picker: a radio item of the menu it sits in, so the
@@ -190,9 +190,9 @@ export function AgentPicker({
   const setEffort = (e: string) => setChoice((c) => ({ ...c, effort: e }));
   const dialRef = useRef<HTMLDivElement>(null);
   const turn = useTurn(dialRef, efforts, choice.effort, setEffort, efforts.length > 0);
-  const mark = (of: string, color?: string) => (
-    <span aria-hidden className="font-mono text-[11px] leading-none" style={{ color: color || kindColour(of) }}>
-      {kindMark(theme, of) || "●"}
+  const mark = (of: string, color?: string, active?: boolean) => (
+    <span aria-hidden className="inline-grid size-3.5 shrink-0 place-items-center font-mono text-[11px] leading-none" style={{ color: color || kindColour(of) }}>
+      <AgentMark kind={of} active={active} fallback={kindMark(theme, of) || "●"} className="size-3" />
     </span>
   );
 
@@ -205,13 +205,13 @@ export function AgentPicker({
           <div className={cn(segments, "self-start")} role="group" aria-label="Agent">
             {kinds.map((a) => (
               <Segment key={a} checked={a === k} className="text-xs" onClick={() => pickKind(a)}>
-                {mark(a)}
+                {mark(a, undefined, a === k)}
                 {a}
               </Segment>
             ))}
             {named.map((n) => (
               <Segment key={`@${n.name}`} checked={n.name === k} className="named text-xs" title={`${n.name}, a named ${n.kind}`} onClick={() => pickKind(n.name)}>
-                {mark(n.kind, n.color)}@{n.name}
+                {mark(n.kind, n.color, n.name === k)}@{n.name}
               </Segment>
             ))}
           </div>

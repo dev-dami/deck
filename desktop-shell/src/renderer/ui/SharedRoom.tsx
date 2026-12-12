@@ -1,6 +1,6 @@
 import type { Theme } from "@web/protocol";
 import { kindMark } from "@web/theme";
-import { ArrowUp, Loader2, PanelLeft, ShieldQuestion } from "./icons";
+import { AgentMark, ArrowUp, Loader2, PanelLeft, ShieldQuestion } from "./icons";
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { agentColour, agentKind } from "../agents";
 import { mirrorRow, type MirrorRow, type SharedMirror, type TeamThread } from "../crew";
@@ -77,9 +77,9 @@ function Rows({ g, theme }: { g: Group; theme: Theme | null }) {
   return (
     <article className="msg msg-agent shared-row flex min-w-0 flex-col gap-2" data-who={g.who} style={{ "--hue": colour } as CSSProperties}>
       <header className="msg-head flex h-6 items-center gap-2">
-        <span className="msg-index inline-flex items-baseline gap-1.5">
-          <span aria-hidden className="min-w-4 font-mono text-(--hue) text-[12.5px]">
-            {mark}
+        <span className="msg-index inline-flex items-center gap-1.5">
+          <span aria-hidden className="inline-grid size-4 shrink-0 place-items-center font-mono text-(--hue) text-[12.5px]">
+            <AgentMark kind={kind} fallback={mark} className="size-3.5" />
           </span>
           <span className="font-semibold text-(--hue) text-[13px]">{g.who}</span>
         </span>

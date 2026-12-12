@@ -158,6 +158,31 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
   // conversation at the top floats over it at any width.
   const floatAll = ctx.float && root && row && idx.some((i) => i !== primary);
   const overlay = idx.length > 1 && total > 0 && (total + 0.5 < need || floatAll);
+  // Reserve the composer's actual height, including wrapped controls and
+  // multiline drafts. Only the conversation behind floating panes is dimmed.
+  const shade = useRef<HTMLDivElement>(null);
+  const [composerSpace, setComposerSpace] = useState(0);
+  const aboveComposer = overlay && row && withRoom !== undefined;
+  useLayoutEffect(() => {
+    const split = shade.current?.parentElement;
+    const composer = split?.querySelector(".room-sheet .composer");
+    if (!aboveComposer || !split || !composer) {
+      setComposerSpace(0);
+      return;
+    }
+    const measureComposer = () => {
+      const area = split.getBoundingClientRect();
+      const bounds = composer.getBoundingClientRect();
+      setComposerSpace(bounds.height ? Math.max(0, Math.ceil(area.bottom - bounds.top)) : 0);
+    };
+    measureComposer();
+    const observer = new ResizeObserver(measureComposer);
+    observer.observe(composer);
+    observer.observe(split);
+    return () => observer.disconnect();
+  }, [aboveComposer, withRoom, node.id]);
+  const reserve = aboveComposer ? Math.min(composerSpace, Math.max(0, size.h - HEADER - 180)) : 0;
+
   const shownSum = idx.reduce((a, i) => a + (sizes[i] ?? 0), 0) || 1;
   const avail = Math.max(1, total - GAP * Math.max(0, idx.length - 1));
 
@@ -182,16 +207,19 @@ function SplitView({ node, ctx, root }: { node: Split; ctx: Ctx; root: boolean }
     const side = idx.filter((j) => j !== primary && j < primary === start);
     const k = side.length;
     const n = side.indexOf(i);
-    const cross = row ? size.h - top - 12 : size.w - 24;
+    const cross = row ? size.h - top - 12 - reserve : size.w - 24;
     const each = (cross - GAP * (k - 1)) / k;
     const at = (row ? top : 12) + n * (each + GAP);
     return row
-      ? { position: "absolute", top: at, height: each, [start ? "left" : "right"]: 12, width: Math.min(px, total - 24), zIndex: 30 }
+      ? { position: "absolute", top: at, height: each, [start ? "left" : "right"]: 12, width: aboveComposer && total < FLOAT_W + 200 && side.length === idx.length - 1 ? total - 24 : Math.min(px, total - 24), zIndex: 30 }
       : { position: "absolute", left: at, width: each, [start ? "top" : "bottom"]: start ? top : 12, height: Math.min(px, total - 24 - top), zIndex: 30 };
   };
 
   return (
     <div ref={measure} className={cn("split relative flex min-h-0 min-w-0 flex-1", row ? "flex-row" : "flex-col")} data-split={node.dir} data-overlay={overlay ? "" : undefined}>
+      {overlay && withRoom !== undefined && (
+        <div ref={shade} aria-hidden className="pointer-events-none absolute inset-x-0 z-20 bg-black/25 backdrop-blur-xs" style={{ top: HEADER, bottom: reserve }} />
+      )}
       {node.children.map((c, i) => {
         const prev = idx.filter((j) => j < i).pop();
         const floating = overlay && i !== primary && shown[i] === true;
@@ -435,6 +463,34 @@ function Grip({ ctx }: { ctx: Ctx }) {
 
 function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs: PaneId[]; active: PaneId; kind: StackKind; ctx: Ctx; width: number }) {
   const term = kind === "terminal";
+  const list = useRef<HTMLDivElement>(null);
+  // The open tab stays in view when the strip scrolls (many tabs, a narrow stack).
+  useEffect(() => {
+    const el = list.current?.querySelector<HTMLElement>(`[role="tab"][data-pane="${CSS.escape(active)}"]`);
+    el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [active, tabs.length]);
+  // Arrows, Home and End move between tabs (and open them); Delete closes
+  // a tab that has a close. One tab stop: the open tab.
+  const keys = (e: React.KeyboardEvent) => {
+    const at = tabs.indexOf((e.target as HTMLElement).closest<HTMLElement>("[data-pane]")?.dataset["pane"] as PaneId);
+    if (at < 0 || e.altKey || e.ctrlKey || e.metaKey) return;
+    let to = -1;
+    if (e.key === "ArrowRight") to = (at + 1) % tabs.length;
+    else if (e.key === "ArrowLeft") to = (at - 1 + tabs.length) % tabs.length;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = tabs.length - 1;
+    else if (e.key === "Delete" && ctx.spec(tabs[at] as PaneId).close !== null && !(kind === "panel")) {
+      e.preventDefault();
+      ctx.ops.close(tabs[at] as PaneId);
+      return;
+    }
+    if (to < 0) return;
+    e.preventDefault();
+    const next = tabs[to] as PaneId;
+    ctx.ctl.edit((l) => activate(l, next));
+    ctx.ops.activate(next);
+    requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(`[role="tab"][data-pane="${CSS.escape(next)}"]`)?.focus());
+  };
   const tab = (p: PaneId) => {
     const s = ctx.spec(p);
     const on = p === active;
@@ -446,7 +502,15 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
     const handle = {
       role: "tab" as const,
       "aria-selected": on,
+      tabIndex: on ? 0 : -1,
       "data-pane": p,
+      // Middle-click closes a tab that has a close, as an editor's does.
+      onAuxClick: (e: React.MouseEvent) => {
+        if (e.button === 1 && s.close !== null && kind !== "panel") {
+          e.preventDefault();
+          ctx.ops.close(p);
+        }
+      },
       onPointerDown: (e: React.PointerEvent) => ctx.startDrag(p, e),
       onClick: select,
     };
@@ -468,7 +532,12 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
             <button
               type="button"
               aria-label={s.close}
-              className="grid size-5 cursor-pointer place-items-center rounded-full text-muted-foreground opacity-0 outline-none hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-focus-within:opacity-100 group-hover:opacity-100"
+              tabIndex={on ? 0 : -1}
+              title={s.close}
+              className={cn(
+                "grid size-5 cursor-pointer place-items-center rounded-full text-muted-foreground outline-none hover:bg-hover hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring group-focus-within:opacity-100 group-hover:opacity-100",
+                on ? "opacity-70" : "opacity-0",
+              )}
               onClick={() => ctx.ops.close(p)}
             >
               <X className="size-3" />
@@ -490,7 +559,7 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
   if (term) {
     return (
       <header className="stack-head flex h-10 shrink-0 items-center gap-1 border-hairline border-b px-2">
-        <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Terminals">
+        <div ref={list} onKeyDown={keys} className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Terminals">
           {tabs.map(tab)}
           <Button variant="ghost-muted" size="icon-sm" aria-label="New terminal" title="New terminal" onClick={() => ctx.ops.newTerminal(node.id)}>
             <Plus />
@@ -510,6 +579,8 @@ function StackHead({ node, tabs, active, kind, ctx, width }: { node: Stack; tabs
     <header className={cn("stack-head drag @container/head flex h-12 shrink-0 items-center gap-2 px-2.5", kind === "panel" && "panel-head")}>
       <h2 className="sr-only">{ctx.spec(active).label}</h2>
       <div
+        ref={list}
+        onKeyDown={keys}
         className={cn(segmentTrack(), "min-w-0 overflow-x-auto [scrollbar-width:none]")}
         role="tablist"
         aria-label={kind === "panel" ? "Room" : kind === "page" ? "Pages" : "Panes"}

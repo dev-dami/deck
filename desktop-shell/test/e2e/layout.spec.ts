@@ -171,3 +171,97 @@ test("with the sidebar on the right, the notifications open inside the window", 
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(width);
 });
+
+// The threads as a bar across the top (Settings > Appearance > Layout,
+// "Threads in a top bar"): the chips are a strip whose arrows and Home and
+// End walk them, whose open thread stays in view clear of the strip's fade
+// at an edge, and which says of each part what it is.
+test("in the top bar the arrows walk the threads, and the open chip stays in view", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("deck.desktop.prefs", JSON.stringify({ theme: "dark", sidebarSide: "top" })));
+  // Narrow enough that the bar has no room for every chip at once.
+  await page.setViewportSize({ width: 760, height: 700 });
+  await pair(page);
+  const bar = sidebar(page);
+  const strip = bar.locator("ul.thread-strip");
+  // The strip says what it is.
+  await expect(strip).toHaveAccessibleName("Threads in the bar");
+  const chips = strip.locator("[data-session]");
+  const chip = (i: number) => chips.nth(i).getByRole("button");
+  const count = await chips.count();
+  expect(count).toBeGreaterThan(3);
+  // The chips run past the strip's width, so the open one can sit behind
+  // its fade: what the arrows and the scroll have to answer for.
+  expect(await strip.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  // A chip is its thread's name, and the word of its state's dot.
+  const names = await strip.locator("[data-session] > [role=button]").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label") ?? ""));
+  expect(names.some((n) => /^Docs pass, \S/.test(n))).toBe(true);
+
+  // The arrows walk the chips, Home and End go to its ends, and the chip
+  // they land on is the one Enter opens.
+  await chip(0).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(chip(1)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(chip(count - 1)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(chip(0)).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(chip(count - 1)).toBeFocused();
+  const lastTitle = await chips.nth(count - 1).locator(".session-title").textContent();
+  const secondTitle = await chips.nth(1).locator(".session-title").textContent();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".title")).toHaveText(lastTitle ?? "");
+  await expect(chip(count - 1)).toHaveAttribute("aria-current", "page");
+
+  // The open thread's chip sits in the strip and clear of its fade.
+  const stripBox = (await strip.boundingBox())!;
+  const openBox = (await chip(count - 1).boundingBox())!;
+  expect(openBox.x).toBeGreaterThanOrEqual(stripBox.x);
+  expect(stripBox.x + stripBox.width - (openBox.x + openBox.width)).toBeGreaterThanOrEqual(20);
+  await expect(chip(count - 1)).toBeInViewport();
+
+  // Back from Settings, the strip is a new one: the open chip is still there.
+  await bar.getByRole("button", { name: "Settings" }).click();
+  await bar.getByRole("button", { name: "Back to threads" }).click();
+  await expect(chip(count - 1)).toHaveAttribute("aria-current", "page");
+  const backBox = (await chip(count - 1).boundingBox())!;
+  expect(Math.abs(backBox.x - openBox.x)).toBeLessThanOrEqual(1);
+  await expect(chip(count - 1)).toBeInViewport();
+
+  // The wheel still scrolls the strip sideways, and Ctrl+2 still opens the
+  // second thread.
+  await strip.hover();
+  await page.mouse.wheel(0, -400);
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
+  await page.keyboard.press("Control+2");
+  await expect(page.locator(".title")).toHaveText(secondTitle ?? "");
+
+  // Every thread is still in the bar's menu, which says it opens a menu.
+  const all = bar.getByRole("button", { name: "All threads" });
+  await expect(all).toHaveAttribute("aria-haspopup", "menu");
+  await all.click();
+  const menu = page.getByRole("menu", { name: "All threads" });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem")).toHaveCount(count);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});
+
+test("sidebar exposes thread status and keeps keyboard actions separate from opening", async ({ page }) => {
+  await pair(page);
+  const nav = sidebar(page);
+  const docs = nav.getByRole("button", { name: "Docs pass", exact: true });
+  const active = nav.getByRole("button", { name: "Fix the pairing lockout", exact: true });
+  await expect(docs).toHaveAccessibleDescription(/Needs you/);
+  await expect(nav.locator(".session :is(button,[role=button]) :is(button,input)")).toHaveCount(0);
+  await active.click();
+  await expect(active).toHaveAttribute("aria-current", "page");
+  await active.press("d");
+  await expect(docs).toBeFocused();
+  await docs.press("F2");
+  const input = nav.getByRole("textbox", { name: "Thread title" });
+  await expect(input).toBeFocused();
+  await input.press("Escape");
+  await expect(docs).toBeFocused();
+  await expect(active).toHaveAttribute("aria-current", "page");
+});

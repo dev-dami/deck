@@ -19,7 +19,7 @@ import {
   replaceEntrant,
 } from "../race";
 import { AgentPicker, type Pick, type PickerSource } from "./AgentPicker";
-import { Flag, Plus, X } from "./icons";
+import { AgentMark, Flag, Plus, X } from "./icons";
 import { Button } from "./kit/button";
 import { Textarea } from "./kit/field";
 import { Popover } from "./kit/menu";
@@ -86,8 +86,8 @@ function EntrantChip({
             aria-expanded={open}
             onClick={() => setOpen((o) => !o)}
           >
-            <span aria-hidden className="font-mono text-2xs leading-none" style={{ color: colour }}>
-              {kindMark(theme, e.kind) || "●"}
+            <span aria-hidden className="inline-grid size-3.5 shrink-0 place-items-center font-mono text-2xs leading-none" style={{ color: colour }}>
+              <AgentMark kind={e.kind} fallback={kindMark(theme, e.kind) || "●"} className="size-3" />
             </span>
             <span className="truncate font-medium font-mono text-foreground">{name}</span>
             <span className="race-entrant-detail truncate text-muted-foreground">{detail}</span>

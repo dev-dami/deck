@@ -23,7 +23,7 @@ import {
   ITEMS_MAX,
   LABEL_W,
 } from "../../workHistory";
-import { ChevronRight, CircleAlert, Graph as GraphIcon, Loader2 } from "../icons";
+import { AgentMark, ChevronRight, CircleAlert, Graph as GraphIcon, Loader2 } from "../icons";
 import { EmptyState } from "../kit/empty";
 import { HistoryFilters, HistoryLegend, Minimap, type MapNode, ZoomCapsule } from "./Controls";
 import { EditDiff } from "./FileDetail";
@@ -311,7 +311,9 @@ function Canvas({
             className="hist-text absolute top-0 left-0 flex items-center gap-1.5 truncate text-2xs text-muted-foreground"
             style={{ transform: `translate(${g.bounds.x + 8}px, ${l.y}px)`, width: LABEL_W - 16, height: 28, ...(l.agent === null ? {} : hueOf(subParent(l.agent) ?? l.agent, l.agentKind)) }}
           >
-            {l.agent !== null && <span className="font-mono text-(--hue)">{kindMark(theme, l.agentKind) || "●"}</span>}
+            {l.agent !== null && (
+              <AgentMark kind={l.agentKind} fallback={kindMark(theme, l.agentKind) || "●"} className="size-3 shrink-0 text-(--hue)" />
+            )}
             <span className={cn("truncate", l.agent !== null && "text-(--hue)")}>{l.label}</span>
           </span>
         ))}
@@ -456,9 +458,7 @@ const HistoryCard = memo(function HistoryCard({
             </span>
           ) : n.kind === "edit" ? (
             <span className="hist-text flex min-w-0 items-center gap-1.5 text-2xs">
-              <span aria-hidden className="font-mono text-(--hue)">
-                {mark}
-              </span>
+              <AgentMark kind={n.agentKind} fallback={mark} className="size-3 shrink-0 text-(--hue)" />
               <span className="shrink-0 font-medium text-(--hue)">{agentName(agent ?? "")}</span>
               <span className="text-muted-foreground">{n.title}</span>
               {n.meta !== "" && <span className="ml-auto shrink-0 font-mono text-faint tabular-nums">{n.meta}</span>}
@@ -466,9 +466,7 @@ const HistoryCard = memo(function HistoryCard({
           ) : n.kind === "ask" ? (
             <>
               <span className="hist-text flex min-w-0 items-center gap-1.5 text-2xs">
-                <span aria-hidden className="font-mono text-(--hue)">
-                  {mark}
-                </span>
+                <AgentMark kind={n.agentKind} fallback={mark} className="size-3 shrink-0 text-(--hue)" />
                 <span className="shrink-0 font-medium text-(--hue)">{agentName(agent ?? "")}</span>
                 <span className="truncate text-muted-foreground">{n.title}</span>
               </span>
@@ -486,9 +484,7 @@ const HistoryCard = memo(function HistoryCard({
                     {TASK_MARK[n.status ?? ""] ?? "·"}
                   </span>
                 ) : agent !== null ? (
-                  <span aria-hidden className="font-mono text-(--hue)">
-                    {mark}
-                  </span>
+                  <AgentMark kind={n.agentKind} fallback={mark} className="size-3 shrink-0 text-(--hue)" />
                 ) : null}
                 <span className={cn("shrink-0 font-medium", agent !== null && n.kind !== "task" ? "text-(--hue)" : "text-muted-foreground")}>
                   {n.kind === "prompt" ? "you" : n.kind === "task" ? "task" : agent}

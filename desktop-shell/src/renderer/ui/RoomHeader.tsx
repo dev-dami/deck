@@ -2,6 +2,7 @@ import type { AgentLine, ChangedFile, Session, Theme } from "@web/protocol";
 import { sessionTitle } from "@web/state";
 import { kindMark } from "@web/theme";
 import {
+  AgentMark,
   ArrowDownToLine,
   ChatCircle,
   FileDiff,
@@ -383,7 +384,11 @@ export function RoomHeader({
                 style={{ color: first === undefined ? "var(--text-faint)" : agentColour(first.id, first.kind, tintOf(first.color)) }}
                 title={open.id}
               >
-                <span aria-hidden>{first === undefined ? "●" : kindMark(theme, first.kind) || "●"}</span>
+                {first === undefined ? (
+                  <span aria-hidden>●</span>
+                ) : (
+                  <AgentMark kind={first.kind} fallback={kindMark(theme, first.kind) || "●"} className="size-3 shrink-0" />
+                )}
                 <span>{shortId(open.id)}</span>
               </span>
             )}

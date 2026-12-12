@@ -1,11 +1,12 @@
 import type { Session } from "@web/protocol";
-import { Check, ChevronDown, ChevronRight, Folder, FolderPlus, SquarePen, Unplug, X } from "./icons";
+import { Check, ChevronDown, ChevronRight, Folder, FolderPlus, Plus, SquarePen, Unplug, X } from "./icons";
 import { type ReactElement, type ReactNode, type RefObject, useState } from "react";
 import type { RoomStatus } from "../attention";
 import type { TeamThread } from "../crew";
 import { cn } from "../lib/cn";
 import { Button } from "./kit/button";
 import { MenuItem, MenuLabel, MenuSeparator, Popover } from "./kit/menu";
+import { Fold as Reveal } from "./kit/motion";
 import { VirtualList } from "./kit/virtual";
 import { ProjectIcon } from "./ProjectIcon";
 import type { ForeignThread, ProjectEntry } from "./Sidebar";
@@ -40,12 +41,13 @@ export const navRow = (on: boolean) =>
 const heading = "font-medium text-2xs text-faint";
 
 // A fold of threads: its name and count, and a line to the chevron.
-function Fold({ name, count, shown, onToggle }: { name: string; count: number; shown: boolean; onToggle: () => void }) {
+function FoldToggle({ name, count, shown, onToggle }: { name: string; count: number; shown: boolean; onToggle: () => void }) {
   return (
     <li className="list-none">
       <button
         type="button"
-        className="mt-0.5 flex h-6 w-full cursor-pointer items-center gap-2 rounded-(--row-radius) px-2.5 text-2xs text-faint outline-none transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        data-nav="fold"
+        className="mt-0.5 flex h-6 w-full cursor-pointer items-center gap-2 rounded-(--row-radius) px-2.5 text-2xs text-faint outline-none transition-colors hover:text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         aria-expanded={shown}
         onClick={onToggle}
       >
@@ -88,25 +90,47 @@ export function ThreadList({
   const list = (items: SidebarItem[]) => (
     <VirtualList items={items} keyOf={itemKey} render={row} scroller={scroller} estimate={estimate} gap={2} as="li" className="flex flex-col gap-0.5" />
   );
+  // A fold's rows open and shut their height (kit/motion.tsx).
+  const folded = (items: SidebarItem[], open: boolean) =>
+    items.length > 0 && (
+      <li className="list-none">
+        <Reveal open={open}>
+          <ul className="flex flex-col gap-px pt-px">{list(items)}</ul>
+        </Reveal>
+      </li>
+    );
   return (
     <>
       {list(live)}
-      {settled.length > 0 && <Fold name="Settled" count={settled.length} shown={shown} onToggle={onToggle} />}
-      {shown && list(settled)}
-      {archived.length > 0 && <Fold name="Archived" count={archived.length} shown={archivedShown} onToggle={onToggleArchived} />}
-      {archivedShown && list(archived)}
+      {settled.length > 0 && <FoldToggle name="Settled" count={settled.length} shown={shown} onToggle={onToggle} />}
+      {folded(settled, shown)}
+      {archived.length > 0 && <FoldToggle name="Archived" count={archived.length} shown={archivedShown} onToggle={onToggleArchived} />}
+      {folded(archived, archivedShown)}
     </>
   );
 }
 
-// An open project's heading (collapse, new thread, close) over its threads.
-// As in a Mac sidebar, the disclosure chevron shows at the end on hover,
-// and stays while the section is shut.
+// What waits under a shut project, as a dot by its name: a thread that
+// needs the person outranks one at work.
+export type GroupSignal = "needs-you" | "working" | null;
+
+const SIGNAL: Record<Exclude<GroupSignal, null>, { dot: string; say: string }> = {
+  "needs-you": { dot: "bg-warning", say: "a thread needs you" },
+  working: { dot: "bg-signal animate-deck-pulse", say: "agents at work" },
+};
+
+// An open project's heading over its threads, as a tree's folder: the
+// disclosure chevron first, under which the rows' status dots line up,
+// then the project's tile and name. Its thread count sits at the end and
+// gives way, on hover or focus, to New thread and Close. A shut project
+// keeps a dot for what waits in it.
 export function ProjectGroup({
   group,
   count,
   current,
   shut,
+  signal = null,
+  shortcut,
   onToggle,
   onNew,
   onClose,
@@ -117,36 +141,51 @@ export function ProjectGroup({
   // The project whose thread is open.
   current: boolean;
   shut: boolean;
+  signal?: GroupSignal;
+  // New thread's shortcut, for the current project ("Ctrl N").
+  shortcut?: string | undefined;
   onToggle: () => void;
   onNew: () => void;
   onClose: () => void;
   // The thread list.
   children: ReactNode;
 }) {
+  const waits = shut && signal !== null ? SIGNAL[signal] : null;
+  const threads = `${count} ${count === 1 ? "thread" : "threads"}`;
   return (
-    <li className="project-group list-none" data-project={group.name}>
-      <div className="group/proj flex h-7 items-center gap-0.5 rounded-(--radius-control) pr-1 transition-colors hover:bg-hover/60">
+    <li className="project-group list-none" data-project={group.name} data-current={current || undefined}>
+      <div className="group/proj relative flex h-7 items-center rounded-(--row-radius) transition-colors hover:bg-hover">
         <button
           type="button"
-          className={cn(
-            heading,
-            "flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-(--radius-control) pl-2 text-left text-xs outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
-          )}
+          data-nav="group"
+          className="flex h-7 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-(--row-radius) pr-2 pl-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           aria-expanded={!shut}
-          aria-label={`${group.name}: ${count} ${count === 1 ? "thread" : "threads"}`}
+          aria-label={`${group.name}: ${threads}${waits === null ? "" : `, ${waits.say}`}`}
+          title={group.detail || group.name}
           onClick={onToggle}
         >
-          <ChevronDown
+          <span aria-hidden className="grid size-3 shrink-0 place-items-center text-faint transition-colors group-hover/proj:text-muted-foreground">
+            <ChevronRight weight="bold" className={cn("size-2.5 transition-transform duration-200", !shut && "rotate-90")} />
+          </span>
+          <ProjectIcon source={group.key} name={group.name} size={14} className="shrink-0" />
+          <span
             className={cn(
-              "size-3 shrink-0 text-faint transition-transform duration-200",
-              shut && "-rotate-90",
+              "min-w-0 truncate font-medium text-xs transition-colors",
+              current ? "text-foreground/90" : "text-muted-foreground group-hover/proj:text-foreground/90",
             )}
-          />
-          <span className={cn("min-w-0 truncate font-medium", current ? "text-foreground/85" : "text-muted-foreground")}>{group.name}</span>
-          <span className="shrink-0 rounded-full bg-hover px-1.5 py-px font-medium text-3xs text-faint tabular-nums leading-tight">{count}</span>
+          >
+            {group.name}
+          </span>
+          {waits !== null && <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", waits.dot)} />}
+          <span
+            aria-hidden
+            className="ml-auto shrink-0 pl-1 text-2xs text-faint tabular-nums transition-opacity group-focus-within/proj:opacity-0 group-hover/proj:opacity-0"
+          >
+            {count}
+          </span>
         </button>
-        <span className="flex items-center opacity-0 transition-opacity group-focus-within/proj:opacity-100 group-hover/proj:opacity-100">
-          <Button variant="ghost-muted" size="icon-xs" className="rounded-(--radius-control)" aria-label={`New thread in ${group.name}`} title="New thread" onClick={onNew}>
+        <span className="absolute inset-y-0 right-0.5 flex items-center gap-px opacity-0 transition-opacity group-focus-within/proj:opacity-100 group-hover/proj:opacity-100">
+          <Button variant="ghost-muted" size="icon-xs" aria-label={`New thread in ${group.name}`} title={shortcut === undefined ? "New thread" : `New thread (${shortcut})`} onClick={onNew}>
             <SquarePen />
           </Button>
           <Button variant="ghost-muted" size="icon-xs" className="rounded-(--radius-control)" aria-label={`Close ${group.name}`} title="Close project" onClick={onClose}>
@@ -154,22 +193,31 @@ export function ProjectGroup({
           </Button>
         </span>
       </div>
-      {!shut && (
-        <ul className="flex flex-col gap-0.5 pt-1 pb-2.5">
+      <Reveal open={!shut}>
+        <ul className="flex flex-col gap-px pt-px pb-2" aria-label={`${group.name} threads`}>
           {children}
           {count === 0 && (
             <li className="list-none">
               <button
                 type="button"
-                className="flex h-7.5 w-full cursor-pointer items-center gap-2 rounded-(--row-radius) px-2.5 text-left text-faint text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                data-nav="item"
+                className="group/start flex h-7.5 w-full cursor-pointer items-center gap-1.5 rounded-(--row-radius) pr-2 pl-1.5 text-left text-faint text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 onClick={onNew}
               >
-                <SquarePen className="size-3.5" /> Start a thread
+                <span aria-hidden className="grid size-3 shrink-0 place-items-center">
+                  <Plus weight="bold" className="size-2.5" />
+                </span>
+                <span className="flex-1">Start a thread</span>
+                {shortcut !== undefined && (
+                  <kbd aria-hidden className="font-sans text-2xs opacity-0 transition-opacity group-hover/start:opacity-100 group-focus-visible/start:opacity-100">
+                    {shortcut}
+                  </kbd>
+                )}
               </button>
             </li>
           )}
         </ul>
-      )}
+      </Reveal>
     </li>
   );
 }
@@ -187,6 +235,7 @@ export function SharedGroup({ shared, open, onOpen }: { shared: SharedEntry[]; o
             <li key={`${peer}/${thread.id}`} className="list-none" data-shared={`${peer}/${thread.id}`}>
               <button
                 type="button"
+                data-nav="item"
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-7.5 w-full cursor-pointer items-center gap-2 rounded-(--row-radius) px-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -215,8 +264,13 @@ export function RecentProjects({ projects, onProject }: { projects: ProjectEntry
       <ul className="flex flex-col gap-px">
         {projects.slice(0, 6).map((p) => (
           <li key={p.key} className="list-none">
-            <button type="button" className={cn("recent-project", navRow(false))} title={p.detail} onClick={() => onProject(p.key)}>
-              <span className="truncate">{p.name}</span>
+            <button type="button" data-nav="item" className={cn(navRow(false), "recent-project group/recent pl-1.5")} title={p.detail} onClick={() => onProject(p.key)}>
+              <span aria-hidden className="size-3 shrink-0" />
+              <ProjectIcon source={p.key} name={p.name} size={14} className="shrink-0 opacity-60 transition-opacity group-hover/recent:opacity-100" />
+              <span className="min-w-0 flex-1 truncate text-xs">{p.name}</span>
+              <span aria-hidden className="shrink-0 text-2xs text-faint opacity-0 transition-opacity group-hover/recent:opacity-100 group-focus-visible/recent:opacity-100">
+                Open
+              </span>
             </button>
           </li>
         ))}

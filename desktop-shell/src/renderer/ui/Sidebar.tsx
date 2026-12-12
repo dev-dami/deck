@@ -22,7 +22,7 @@ import { Tick } from "./kit/motion";
 
 import { modKey } from "./keys";
 import { type BarGroup, ThreadBar, ThreadChip } from "./ThreadBar";
-import { navRow, ProjectFilter, ProjectGroup, RecentProjects, SharedGroup, type SharedEntry, type SidebarItem, ThreadList } from "./ProjectGroup";
+import { type GroupSignal, navRow, ProjectFilter, ProjectGroup, RecentProjects, SharedGroup, type SharedEntry, type SidebarItem, ThreadList } from "./ProjectGroup";
 import { SidebarFooter } from "./SidebarFooter";
 import { ThreadRow } from "./ThreadRow";
 import { actionToast } from "./Toasts";
@@ -114,9 +114,9 @@ export interface SidebarActions {
 
 const NO_KINDS: string[] = [];
 
-function HeaderButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+function HeaderButton({ label, hint, onClick, children }: { label: string; hint?: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <Button variant="ghost-muted" size="icon-sm" className="rounded-(--radius-control)" aria-label={label} title={label} onClick={onClick}>
+    <Button variant="ghost-muted" size="icon-sm" aria-label={label} title={hint === undefined ? label : `${label} (${hint})`} onClick={onClick}>
       {children}
     </Button>
   );
@@ -146,6 +146,44 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
   const latest = useRef(actions);
   latest.current = actions;
   const scroller = useRef<HTMLUListElement>(null);
+  const typed = useRef({ text: "", at: 0 });
+  // The list walks as a file tree does: Up and Down, Home and End move
+  // between its rows, headings and folds; Right opens a shut heading or
+  // goes into an open one, Left shuts an open one or goes up to the parent
+  // thread or the project; a letter jumps to the next row it begins. Rows
+  // keep their own keys (Enter, F2, Delete: ThreadRow.tsx).
+  const onTreeKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const at = e.target as HTMLElement;
+    if (!at.hasAttribute("data-nav")) return;
+    const nodes = [...e.currentTarget.querySelectorAll<HTMLElement>("[data-nav]")].filter((n) => n.getClientRects().length > 0);
+    const i = nodes.indexOf(at);
+    if (i < 0) return;
+    const expanded = at.getAttribute("aria-expanded");
+    let next: HTMLElement | undefined;
+    if (e.key === "ArrowDown") next = nodes[i + 1];
+    else if (e.key === "ArrowUp") next = nodes[i - 1];
+    else if (e.key === "Home") next = nodes[0];
+    else if (e.key === "End") next = nodes[nodes.length - 1];
+    else if (e.key === "ArrowRight") {
+      if (expanded === "false") at.click();
+      else if (expanded === "true") next = nodes[i + 1];
+    } else if (e.key === "ArrowLeft") {
+      if (expanded === "true") at.click();
+      else next = parentNav(at, nodes, i);
+    } else if (e.key.length === 1 && e.key !== " ") {
+      // Letters typed close together read as one word.
+      const t = typed.current;
+      const now = performance.now();
+      t.text = now - t.at < 700 ? t.text + e.key.toLowerCase() : e.key.toLowerCase();
+      t.at = now;
+      const from = t.text.length === 1 ? i + 1 : i;
+      next = [...nodes.slice(from), ...nodes.slice(0, from)].find((n) => navName(n).startsWith(t.text));
+      if (next === undefined) return;
+    } else return;
+    e.preventDefault();
+    next?.focus();
+  };
   const rooms = useRooms();
   // What each room's Deck says of it beyond the session (branch, archived),
   // and the rooms that wait out their archive Undo.
@@ -216,8 +254,16 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
         depthOf.set(`${n.item.source}/${n.item.s.id}`, n.depth);
         return n.item;
       });
+    // What waits in it, for the dot a shut project keeps.
+    const waiting = kept.filter((x) => !isArchived(x));
+    const signal: GroupSignal = waiting.some((x) => x.status?.state === "needs-you" || x.status?.state === "overlap")
+      ? "needs-you"
+      : waiting.some((x) => x.status?.state === "working" || x.s.busy)
+        ? "working"
+        : null;
     return {
       key,
+      signal,
       count: mine.length - parts.archived.length,
       live: under(parts.live, kept),
       settled: under(parts.settled, kept),
@@ -306,7 +352,7 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
     </button>
   );
   const hideButton = (
-    <HeaderButton label="Hide the sidebar" onClick={actions.onCollapse}>
+    <HeaderButton label="Hide the sidebar" hint={`${mod}B`} onClick={actions.onCollapse}>
       {sidebarSide === "right" ? <PanelRight /> : sidebarSide === "top" ? <PanelLeft className="rotate-90" /> : <PanelLeft />}
     </HeaderButton>
   );
@@ -319,6 +365,7 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
       team={data.team}
       online={data.online}
       update={data.update}
+      mod={mod}
       onSettings={actions.onSettings}
       onUsage={actions.onUsage}
       onTeam={actions.onTeam}
@@ -443,8 +490,8 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
         <>
           {/* The projects' heading, after T3 Code's: the filter, and Add
               project on hover. */}
-          <div className="relative z-10 shrink-0 px-2 pt-2 pb-1">{filterControl("heading")}</div>
-          <ul ref={scroller} className="sessions relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 pt-0.5 pb-2.5">
+          <div className="relative z-10 shrink-0 px-2 pt-1">{filterControl("heading")}</div>
+          <ul ref={scroller} className="sessions relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pt-0.5 pb-2" onKeyDown={onTreeKey}>
             {grouped
               ? groups.map((g, i) => (
                   <ProjectGroup
@@ -453,6 +500,8 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
                     count={lists[i]!.count}
                     current={g.key === source}
                     shut={collapsed[g.key] === true}
+                    signal={lists[i]!.signal}
+                    shortcut={g.key === source ? `${mod}N` : undefined}
                     onToggle={() => setCollapsed((c) => ({ ...c, [g.key]: c[g.key] !== true }))}
                     onNew={() => actions.onNewIn(g.key)}
                     onClose={() => actions.onCloseProject(g.key)}
@@ -464,7 +513,19 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
             {data.shared.length > 0 && <SharedGroup shared={data.shared} open={data.openShared} onOpen={actions.onShared} />}
             {grouped && filter === null && recentClosed.length > 0 && <RecentProjects projects={recentClosed} onProject={actions.onProject} />}
             {!grouped && items.length === 0 && (
-              <li className="flex list-none flex-col items-center gap-2 px-2 py-6 text-center text-muted-foreground/60 text-xs">No threads yet</li>
+              <li className="flex list-none flex-col items-center gap-2.5 px-2 py-8 text-center">
+                <span className="text-muted-foreground/60 text-xs">No threads yet</span>
+                <button
+                  type="button"
+                  data-nav="item"
+                  className="flex h-7 cursor-pointer items-center gap-2 rounded-full px-3 text-muted-foreground text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={actions.onNew}
+                >
+                  <SquarePen className="size-3.5" />
+                  Start a thread
+                  <kbd className="font-sans text-2xs text-faint">{mod}N</kbd>
+                </button>
+              </li>
             )}
           </ul>
         </>
@@ -473,6 +534,23 @@ export function Sidebar({ data, actions, order }: { data: SidebarData; actions: 
       <Grip side={sidebarSide} width={sidebarWidth} />
     </nav>
   );
+}
+
+// What a node of the list is called, for the letters that jump to it.
+const navName = (n: HTMLElement) => (n.getAttribute("aria-label") ?? n.textContent ?? "").trim().toLowerCase();
+
+// Where Left goes from a node: a sub-thread's parent row, else its
+// project's heading.
+function parentNav(at: HTMLElement, nodes: HTMLElement[], i: number): HTMLElement | undefined {
+  const depth = Number(at.getAttribute("data-depth") ?? 0);
+  if (depth > 0) {
+    for (let j = i - 1; j >= 0; j--) {
+      const n = nodes[j]!;
+      if (n.getAttribute("data-nav") === "row" && Number(n.getAttribute("data-depth") ?? 0) < depth) return n;
+    }
+  }
+  const head = at.closest(".project-group")?.querySelector<HTMLElement>('[data-nav="group"]') ?? undefined;
+  return head === at ? undefined : head;
 }
 
 // A glyph of the header: faint, brighter on hover, a soft card while its

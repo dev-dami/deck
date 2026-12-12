@@ -8,6 +8,7 @@ import { cn } from "../lib/cn";
 import { tintOf } from "../teamGate";
 import { AgentPicker, type NamedAgent, type Pick, type PickerSource } from "./AgentPicker";
 import { EffortDial } from "./EffortDial";
+import { AgentMark } from "./icons";
 import { Popover } from "./kit/menu";
 
 // The thread's agent (docs/design/lead-agent-and-subthreads.md): one
@@ -135,9 +136,7 @@ export function LeadPicker({
             title="The agent you talk to; it calls subagents and opens sub-threads itself"
             onClick={() => setOpen((o) => !o)}
           >
-            <span aria-hidden className="font-mono text-(--hue) text-[11px] leading-none">
-              {kindMark(theme, lead.kind) || "●"}
-            </span>
+            <AgentMark kind={lead.kind} active={open} fallback={kindMark(theme, lead.kind) || "●"} className="size-3 shrink-0 text-(--hue)" />
             <span key={swap} className="lead-swap flex min-w-0 items-baseline gap-1.5">
               <span className="lead-name truncate font-medium text-foreground">{label}</span>
               {model !== "" && <span className="lead-model hidden truncate text-faint @[34rem]/bar:inline">{model}</span>}

@@ -1,7 +1,7 @@
 import type { Session } from "@web/protocol";
 import { sessionTitle } from "@web/state";
 import { relativeTime } from "@web/time";
-import { Fragment, memo, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, memo, type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { ArchiveOffer, ThreadChoice } from "../../shared/bridge";
 import type { RoomStatus } from "../attention";
 import { cn } from "../lib/cn";
@@ -22,6 +22,27 @@ import { Mark } from "./ThreadRow";
 // sidebar foot's controls. The chips scroll sideways (the wheel scrolls
 // them too) and fade at an edge with more behind it. With Settings open
 // the chips give way to its sections.
+
+// The fade at an edge of the strip (styles.css, .thread-strip): a chip
+// scrolled flush to it fades away, so the strip keeps the same room past
+// its last chip and the open one can come clear.
+const FADE = 20;
+
+// The chips of the strip, in the order they show. A project's label
+// between them is not focusable, so the keys stop on the threads alone.
+const chipsIn = (strip: HTMLElement): HTMLElement[] => [...strip.querySelectorAll<HTMLElement>(".session > [role=button]")];
+
+// Brings a chip into view inside its strip, clear of the fade, and leaves
+// the sheets around the bar where they were: the strip scrolls, nothing
+// else does. A chip with no room to clear it (wider than the strip) takes
+// the leading edge.
+function reveal(strip: HTMLElement, chip: HTMLElement): void {
+  const box = strip.getBoundingClientRect();
+  const at = chip.getBoundingClientRect();
+  const pad = Math.min(FADE, Math.max(0, (strip.clientWidth - at.width) / 2));
+  if (at.left < box.left + pad) strip.scrollLeft -= box.left + pad - at.left;
+  else if (at.right > box.right - pad) strip.scrollLeft += at.right - (box.right - pad);
+}
 
 // One project's threads in the bar: the live ones, then the settled, then
 // the archived (in the menu only).
@@ -69,28 +90,60 @@ export function ThreadBar({
   const strip = useRef<HTMLUListElement>(null);
   const [edges, setEdges] = useState({ start: false, end: false });
   const many = groups.length > 1;
+  // The open thread's chip comes into view of the strip, clear of its fade.
+  const showOpen = useCallback(() => {
+    const el = strip.current;
+    if (el === null) return;
+    const open = el.querySelector<HTMLElement>(".session.open > [role=button]");
+    if (open === null) return;
+    reveal(el, open);
+  }, []);
   // Which edges have chips behind them, as the strip scrolls or resizes.
   useEffect(() => {
     const el = strip.current;
     if (el === null) return;
+    // The room the strip keeps past its last chip is not a chip behind it.
+    const room = Number.parseFloat(getComputedStyle(el).paddingInlineEnd) || 0;
     const measure = () => {
       const start = el.scrollLeft > 1;
-      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - room - 1;
       setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
     };
     measure();
     el.addEventListener("scroll", measure, { passive: true });
-    const watch = new ResizeObserver(measure);
+    // A narrower bar can leave the open thread behind: bring it back.
+    const watch = new ResizeObserver(() => {
+      measure();
+      showOpen();
+    });
     watch.observe(el);
     return () => {
       el.removeEventListener("scroll", measure);
       watch.disconnect();
     };
-  }, [settings]);
-  // The chip of a thread that opens comes into view.
+  }, [settings, showOpen]);
+  // The chip of a thread that opens comes into view, and comes back when
+  // the bar returns from Settings.
   useEffect(() => {
-    strip.current?.querySelector(".session.open")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [openId]);
+    showOpen();
+  }, [showOpen, openId, settings]);
+  // The arrows walk the chips and Home and End go to its ends, as in any
+  // strip of tabs; the chip they land on is the one Enter opens.
+  const move = (e: React.KeyboardEvent<HTMLUListElement>) => {
+    const dir = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    const ends = e.key === "Home" ? "first" : e.key === "End" ? "last" : null;
+    if (dir === 0 && ends === null) return;
+    const stripEl = e.currentTarget;
+    const chips = chipsIn(stripEl);
+    // From a chip itself, not from a title being renamed in one.
+    const i = chips.indexOf(document.activeElement as HTMLElement);
+    if (i === -1) return;
+    e.preventDefault();
+    const next = chips[ends === "first" ? 0 : ends === "last" ? chips.length - 1 : (i + dir + chips.length) % chips.length];
+    if (next === undefined) return;
+    next.focus({ preventScroll: true });
+    reveal(stripEl, next);
+  };
   return (
     <div className={cn("drag relative flex h-(--topbar-h) w-full min-w-0 items-center gap-1 pr-1.5", lights ? "pl-[78px]" : "pl-2")}>
       {settings !== null ? (
@@ -118,11 +171,14 @@ export function ThreadBar({
             <ul
               ref={strip}
               className="thread-strip no-drag flex min-w-0 shrink items-center gap-0.5 overflow-x-auto [scrollbar-width:none]"
+              aria-label="Threads in the bar"
+              style={{ paddingInlineEnd: FADE }}
               data-fade-start={edges.start ? "" : undefined}
               data-fade-end={edges.end ? "" : undefined}
               onWheel={(e) => {
                 if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY;
               }}
+              onKeyDown={move}
             >
               {groups.map((g) => (
                 <Fragment key={g.project.key}>
@@ -178,7 +234,7 @@ function AllThreads({ groups, onOpen }: { groups: BarGroup[]; onOpen: (x: Sideba
       label="All threads"
       className="max-h-[70vh] w-80 overflow-y-auto"
       trigger={
-        <Button variant="ghost-muted" size="icon-sm" className="shrink-0" aria-label="All threads" title="All threads" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Button variant="ghost-muted" size="icon-sm" className="shrink-0" aria-label="All threads" title="All threads" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <ChevronDown />
         </Button>
       }
@@ -233,12 +289,15 @@ export const ThreadChip = memo(function ThreadChip({
   const state = status === undefined || status.state === "idle" ? null : status.state;
   const label = status?.label ?? "";
   const title = sessionTitle(s);
+  // What the chip says aloud: its title, and the word of what its state's
+  // dot and second line say to the eye.
+  const name = label === "" ? title : `${title}, ${label}`;
   return (
     <li className={cn("session list-none", active && "open")} data-session={s.id} data-settled={settled || undefined} data-arrive={arrival(`row:${s.id}`)}>
       <div
         role="button"
         tabIndex={0}
-        aria-label={title}
+        aria-label={name}
         aria-current={active ? "page" : undefined}
         title={label !== "" ? `${title} · ${label}` : title}
         data-archive={archive}
