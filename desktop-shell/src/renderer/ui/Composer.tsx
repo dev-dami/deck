@@ -15,7 +15,7 @@ import {
 } from "@web/images";
 import type { Theme } from "@web/protocol";
 import { kindColour, kindMark } from "@web/theme";
-import { AgentMark, ArrowUp, Paperclip, Square } from "./icons";
+import { AgentMark, ArrowUp, ChevronRight, CornerDownLeft, Paperclip, Square } from "./icons";
 import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   applySuggestion,
@@ -76,11 +76,12 @@ function pathOf(f: File): string {
   }
 }
 
-// The composer: a capsule of glass that floats over the timeline
-// (docs/design-glass.md, section 4). A notice and a pending approval stack
-// above it; inside, the prompt, then one bar: the room's strip (the mode and
-// the agents) leading, and the toolbar, attach and send (stop, while agents
-// work and nothing is typed) trailing.
+// The composer: an opaque command console docked over the log's end
+// (studio-log.css). A notice and a pending approval stack above it as
+// panels of their own; inside, a prompt line behind its caret glyph, then
+// one control bar: the run (mode, level) and the model (LeadPicker)
+// leading, the toolbar, attach and a labelled Send (Stop, while agents work
+// and nothing is typed) trailing.
 export function Composer({
   draft,
   setDraft,
@@ -404,10 +405,10 @@ export function Composer({
     setImages((cur) => cur.map((im, j) => (j === i ? { ...im, image: { ...im.image, ...patch } } : im)));
 
   return (
-    <div className={cn("composer relative mx-auto flex w-full max-w-(--chat-max) flex-col gap-2", className)} data-yolo-region="">
+    <div className={cn("composer studio-composer relative mx-auto flex w-full max-w-(--chat-max) flex-col gap-2", className)} data-yolo-region="">
       {picker !== null && options.length > 0 && (
         <ul
-          className="suggest material absolute right-0 bottom-full left-0 z-40 mb-2 max-h-80 animate-enter overflow-y-auto rounded-(--radius-card) p-1.5"
+          className="suggest material studio-suggest absolute right-0 bottom-full left-0 z-40 mb-2 max-h-80 animate-enter overflow-y-auto p-1.5"
           role="listbox"
           aria-label={PICKER_LABEL[picker.type]}
         >
@@ -447,8 +448,7 @@ export function Composer({
         </ul>
       )}
       {above !== undefined && above !== null && above !== false && (
-        <div className="composer-above relative isolate animate-enter rounded-(--radius-card)">
-          <Glass className="liquid-thick" />
+        <div className="composer-above studio-stack relative isolate animate-enter">
           {above}
         </div>
       )}
@@ -460,20 +460,19 @@ export function Composer({
         </p>
       )}
       {banner !== undefined && banner !== null && banner !== false && (
-        // A pending approval rides on the composer, a card of thicker glass
-        // stacked over the capsule.
-        <div className="composer-banner relative isolate animate-enter rounded-(--radius-card) p-1" data-composer-banner="">
-          <Glass className="liquid-thick" />
+        // A pending approval rides on the composer, a panel stacked over
+        // the console.
+        <div className="composer-banner studio-stack relative isolate animate-enter p-1" data-composer-banner="">
           {banner}
         </div>
       )}
       <div
         className={cn(
-          // Elevated translucent card over the timeline; styles.css handles
-          // its calm rest rim and gentle focus-within accent halo.
-          "composer-box relative isolate z-10 rounded-(--radius-card)",
-          dragging && "[--glass-rim:var(--primary)]",
+          // An opaque console over the log; studio-log.css draws its rim
+          // and the accent edge it wears while focused or dragged onto.
+          "composer-box studio-console relative isolate z-10",
         )}
+        data-dragging={dragging ? "" : undefined}
         onDragOver={(e) => {
           if (!imagesOn) return;
           e.preventDefault();
@@ -487,7 +486,6 @@ export function Composer({
           void addFiles([...e.dataTransfer.files], "file");
         }}
       >
-        <Glass className="liquid" />
         {images.length > 0 && (
           <div className="attachments flex flex-wrap gap-2 px-3.5 pt-3.5" aria-label="Attachments">
             {images.map((im, i) => (
@@ -503,6 +501,11 @@ export function Composer({
             ))}
           </div>
         )}
+        <div className="studio-input flex min-w-0 items-start">
+        {/* The prompt's caret glyph: the console takes a command or words. */}
+        <span aria-hidden className="studio-prompt grid h-[2.85rem] w-9 shrink-0 place-items-center">
+          <ChevronRight className="size-3.5" weight="bold" />
+        </span>
         <textarea
           ref={inputRef}
           aria-label="Message"
@@ -511,7 +514,7 @@ export function Composer({
           }
           value={draft}
           rows={2}
-          className="block max-h-[min(300px,38vh)] min-h-[3.25rem] w-full resize-none bg-transparent px-[18px] pt-3.5 pb-1 text-[14px] text-foreground leading-[1.55] outline-none placeholder:text-faint"
+          className="block max-h-[min(300px,38vh)] min-h-[3.25rem] w-full min-w-0 resize-none bg-transparent pt-3 pr-4 pb-1 pl-0 text-[14px] text-foreground leading-[1.55] outline-none placeholder:text-faint"
           onChange={(e) => {
             walkAt.current = -1;
             setDraft(e.target.value);
@@ -534,14 +537,15 @@ export function Composer({
           }}
           onBlur={() => setPicker(null)}
         />
-        {/* One bar under the text: the room's strip (the mode and the
-            agents) leading; the toolbar (the branch and the menu), attach
-            and send trailing. */}
-        <div className="composer-bar @container/bar flex items-end gap-2 border-hairline/55 border-t px-2.5 pt-1.5 pb-2">
-          <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1">
+        </div>
+        {/* One control bar under the text: the room's strip (the run and
+            the model) leading; the toolbar (the branch and the menu),
+            attach and send trailing. */}
+        <div className="composer-bar studio-bar @container/bar flex items-end gap-2 px-2 pt-1.5 pb-2">
+          <div className="studio-bar-lead flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-1 gap-y-1">
             {strip !== undefined && <div className="composer-strip contents">{strip}</div>}
           </div>
-          <div className="flex min-h-8 min-w-0 shrink-0 items-center gap-0.5">
+          <div className="studio-bar-trail flex min-h-8 min-w-0 shrink-0 items-center gap-0.5">
             {toolbar}
             {imagesOn && (
               <>
@@ -570,28 +574,35 @@ export function Composer({
             {stopping ? (
               <Button
                 variant="ghost"
-                size="icon"
+                size="sm"
                 // Stop is ink, not the accent: it halts work.
-                className="stop-all ml-0.5 bg-foreground text-background hover:bg-foreground/85"
+                className="stop-all studio-stop ml-1"
                 aria-label="Stop all agents"
                 title="Stop all agents"
                 onClick={onStop}
               >
                 <Square className="size-3" weight="fill" />
+                <span className="studio-send-label">Stop</span>
               </Button>
             ) : (
               <Button
-                size="icon"
-                // The one accent on screen, once there is something to send;
-                // until then a quiet disc.
-                variant={ready ? "default" : "secondary"}
-                className={cn("send ml-0.5", !ready && "text-faint disabled:opacity-100")}
+                size="sm"
+                // The one solid accent on screen, once there is something to
+                // send; until then a quiet outlined key.
+                variant="ghost"
+                className={cn("send studio-send ml-1", !ready && "disabled:opacity-100")}
+                data-ready={ready ? "" : undefined}
                 onClick={() => void submit(busy ? "queue" : "send")}
                 disabled={!ready}
                 aria-label="Send"
                 title={blocked ? `${video.reason}: remove the video or send it as frames` : sendTitle(sendKey, mac, busy && onSteer !== undefined)}
               >
-                <ArrowUp className="size-4" weight="bold" />
+                <ArrowUp className="studio-send-icon size-3.5" weight="bold" />
+                <span className="studio-send-label">Send</span>
+                <kbd aria-hidden className="studio-kbd inline-flex items-center gap-px font-sans">
+                  {sendKey === "mod-enter" && <span>{mac ? "⌘" : "Ctrl"}</span>}
+                  <CornerDownLeft className="size-3" />
+                </kbd>
               </Button>
             )}
           </div>

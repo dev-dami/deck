@@ -124,9 +124,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
   {
     id: "appearance",
     screen: "shell",
-    // The sidebar's foot, or the top bar's tools when the threads run
+    // The sidebar tool rail, or the top bar's tools when the threads run
     // across the top.
-    target: '.side-foot [aria-label="Settings"], .bar-tools [aria-label="Settings"]',
+    target: '.studio-toolrail [aria-label="Settings"], .bar-tools [aria-label="Settings"]',
     title: "Make it yours",
     body: "Settings › Appearance has the themes, wallpapers, accent and layout. Settings › General can show this tour again.",
   },

@@ -1,0 +1,563 @@
+/* ── Studio log ──
+   The conversation as one continuous work log (ui/Timeline.tsx,
+   ui/Composer.tsx, ui/LeadPicker.tsx, ui/Room.tsx): the person's requests
+   as framed panels across the column, each agent's turn as a node on a
+   rail with its steps numbered along it, output and diffs as framed code
+   panels, and an opaque command console docked at the end.
+
+   Colour comes from the studio theme variables, with the old theme's as
+   the fallback, so a palette without them still reads:
+     --studio-accent  blue that reads as text
+     --studio-tint    soft accent fill
+     --studio-solid   blue fill under white text
+     --studio-line    hairlines and frames
+     --studio-panel   panels on the canvas
+     --studio-raised  what sits on a panel (code, chips)
+     --studio-canvas  the sheet the log scrolls on
+   Unlayered on purpose: it wins over Tailwind's utilities layer, and its
+   selectors outrank styles.css's rules for the same elements. */
+
+:root {
+  --sl-r-lg: 10px;
+  --sl-r: 8px;
+  --sl-r-sm: 6px;
+  --sl-r-xs: 4px;
+}
+:root:is([data-material="paper"], [data-corners="square"]) {
+  --sl-r-lg: var(--panel-radius, 4px);
+  --sl-r: var(--radius-card, 4px);
+  --sl-r-sm: var(--radius-control, 3px);
+  --sl-r-xs: 2px;
+}
+
+/* The aliases resolve where the studio's pieces are, so a theme that sets
+   its studio variables on a pane (not the root) still reaches them. */
+:is(.studio-room, .studio-log, .studio-composer, .msg, .changed-files) {
+  --sl-accent: var(--studio-accent, var(--primary));
+  --sl-tint: var(--studio-tint, color-mix(in srgb, var(--primary) 12%, transparent));
+  --sl-solid: var(--studio-solid, var(--primary));
+  --sl-line: var(--studio-line, var(--hairline-strong));
+  --sl-panel: var(--studio-panel, var(--surface-1));
+  --sl-raised: var(--studio-raised, var(--surface-2));
+  --sl-canvas: var(--studio-canvas, var(--background));
+}
+
+/* ── The rail ──
+   The log's geometry: a gutter the nodes sit in, and the content column
+   past it. The rail runs through each turn into the gap under it, so
+   turns read as one line of work; a request breaks it and starts a run. */
+.studio-log {
+  --sl-node: 22px;
+  --sl-gutter: 36px;
+  --sl-gap: 1.5rem;
+}
+.studio-log :is(.studio-turn, .studio-request) {
+  position: relative;
+}
+.studio-log .studio-turn::before,
+.studio-log .studio-request::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--sl-node) / 2 - 0.5px);
+  width: 1px;
+  background: var(--sl-line);
+  pointer-events: none;
+}
+.studio-log .studio-turn::before {
+  top: 4px;
+  bottom: calc(-1 * var(--sl-gap));
+}
+.studio-log .studio-request::after {
+  top: 100%;
+  height: var(--sl-gap);
+}
+/* The turn the log ends on stops its rail at its last line. */
+.studio-log .studio-turn:last-child::before {
+  bottom: 0;
+}
+
+/* ── Requests ── */
+.msg-user.studio-request {
+  align-items: stretch;
+}
+.studio-request .user-card.studio-request-panel,
+.studio-request .brief.studio-request-panel {
+  max-width: none;
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-r);
+  background: var(--sl-panel);
+  color: var(--foreground);
+  box-shadow:
+    inset 2px 0 0 var(--sl-solid),
+    0 1px 0 rgb(0 0 0 / 0.03);
+  padding: 0;
+}
+.studio-request .user-card.studio-request-panel::before {
+  display: none;
+}
+.studio-request .brief.studio-request-panel {
+  box-shadow: inset 2px 0 0 var(--hue, var(--sl-solid));
+  padding: 0.625rem 0.875rem 0.75rem 1rem;
+}
+.studio-request-head {
+  color: var(--text-faint);
+  letter-spacing: 0.01em;
+}
+.studio-request-node {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 1.5px;
+  background: var(--sl-solid);
+}
+.studio-eyebrow {
+  color: var(--sl-accent);
+  letter-spacing: 0.08em;
+}
+.studio-request .user-text {
+  color: var(--foreground);
+}
+.studio-sep {
+  width: 1px;
+  height: 10px;
+  flex: none;
+  background: var(--sl-line);
+}
+
+/* ── Turns ── */
+.studio-log .studio-turn .msg-index {
+  gap: calc(var(--sl-gutter) - var(--sl-node));
+}
+.studio-log .studio-turn .msg-mark {
+  position: relative;
+  z-index: 1;
+  width: var(--sl-node);
+  height: var(--sl-node);
+  border-radius: var(--sl-r-sm);
+  background: color-mix(in srgb, var(--hue) 13%, var(--sl-canvas));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--hue) 30%, transparent),
+    0 0 0 3px var(--sl-canvas);
+}
+.studio-log .studio-turn-body {
+  padding-left: var(--sl-gutter);
+}
+.studio-turn .studio-badge {
+  border-radius: var(--sl-r-xs);
+  background: var(--sl-raised);
+  box-shadow: inset 0 0 0 1px var(--sl-line);
+  letter-spacing: 0.02em;
+}
+
+/* ── Steps ──
+   Each piece of work is a step: in the log its number sits on the rail,
+   in the gutter beside it. Words between the work are unnumbered. */
+.studio-steps {
+  counter-reset: sl-step;
+}
+.studio-step[data-step="work"] {
+  counter-increment: sl-step;
+  position: relative;
+}
+.studio-log .studio-turn .studio-step[data-step="work"]::before {
+  content: counter(sl-step, decimal-leading-zero);
+  position: absolute;
+  z-index: 1;
+  top: 6px;
+  left: calc(-1 * var(--sl-gutter) + 1px);
+  width: calc(var(--sl-node) - 2px);
+  height: 16px;
+  border-radius: var(--sl-r-xs);
+  background: var(--sl-canvas);
+  box-shadow: inset 0 0 0 1px var(--sl-line);
+  color: var(--text-faint);
+  font: 500 9.5px/16px var(--font-mono);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.studio-log .studio-turn .studio-step[data-step="work"]:has(.actions-group[data-state="running"])::before {
+  color: var(--sl-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sl-accent) 45%, transparent);
+}
+.studio-log .studio-turn .studio-step[data-step="work"]:has(> .tool.failed, .actions-group[data-state="failed"])::before {
+  color: var(--destructive-foreground);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destructive) 45%, transparent);
+}
+
+/* Work rows and group heads: flat rows of the log, square-cornered. */
+:is(.studio-turn, .studio-sub) :is(details.fold > summary, .actions-head, .sub-head) {
+  border-radius: var(--sl-r-sm);
+}
+:is(.studio-turn, .studio-sub) .actions-list {
+  border-left-color: var(--sl-line);
+}
+
+/* The work fold: one summary bar across the turn. */
+.worked.studio-worked {
+  border-color: var(--sl-line);
+  border-radius: var(--sl-r);
+  background: var(--sl-panel);
+}
+.worked.studio-worked:hover {
+  border-color: color-mix(in srgb, var(--sl-accent) 35%, var(--sl-line));
+}
+.worked.studio-worked[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--sl-accent) 45%, var(--sl-line));
+  background: var(--sl-tint);
+}
+.studio-ticks {
+  height: 12px;
+}
+.studio-tick {
+  width: 3px;
+  height: 10px;
+  flex: none;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--sl-accent) 40%, transparent);
+}
+.studio-tick[data-kind="command"] {
+  background: var(--sl-accent);
+}
+.studio-tick[data-kind="edit"] {
+  height: 12px;
+  background: var(--sl-solid);
+}
+.studio-tick:is([data-kind="read"], [data-kind="search"]) {
+  background: color-mix(in srgb, var(--sl-accent) 30%, transparent);
+}
+.studio-tick[data-kind="think"] {
+  height: 6px;
+  background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+}
+.studio-tick[data-kind="failed"] {
+  background: var(--destructive-foreground);
+}
+
+/* ── Code ──
+   Output and diffs as framed panels: a slim strip naming what it is and
+   its measure, over the mono body. */
+.studio-code {
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-r);
+  background: var(--sl-raised);
+}
+.studio-code-head {
+  border-bottom: 1px solid var(--sl-line);
+  background: color-mix(in srgb, var(--sl-panel) 70%, var(--sl-raised));
+  color: var(--text-faint);
+}
+.studio-code-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.08em;
+}
+.studio-code-label::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--sl-accent);
+}
+.studio-code[data-code="diff"] .studio-code-label::before {
+  background: var(--sl-solid);
+}
+.tool.failed .studio-code-label::before {
+  background: var(--destructive-foreground);
+}
+.studio-code .tool-more {
+  border-top-color: var(--sl-line);
+}
+
+/* ── Subagents ──
+   A subagent's line hangs off the content column, its own short rail. */
+.studio-log .studio-sub {
+  margin-left: var(--sl-gutter);
+  border-left-color: var(--sl-line);
+}
+
+/* ── Live ── */
+.studio-live-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--hue, var(--sl-solid));
+}
+:root:not([data-motion="reduced"]) .studio-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--hue, var(--sl-solid));
+  animation: sl-live 1.6s var(--ease, ease-out) infinite;
+}
+@keyframes sl-live {
+  from {
+    opacity: 0.7;
+    scale: 0.7;
+  }
+  to {
+    opacity: 0;
+    scale: 1.5;
+  }
+}
+
+/* ── Log furniture ── */
+.studio-log .changed-files.studio-changes {
+  margin-left: var(--sl-gutter);
+}
+.changed-files.studio-changes {
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-r);
+  background: var(--sl-panel);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.03);
+}
+.changed-files.studio-changes::before {
+  display: none;
+}
+.changed-files.studio-changes [data-slot="button"] {
+  border-radius: var(--sl-r-sm);
+}
+.studio-log .room-note.studio-divider {
+  letter-spacing: 0.02em;
+}
+.studio-log .room-note.studio-divider::before,
+.studio-log .room-note.studio-divider::after {
+  background: var(--sl-line);
+}
+.studio-older {
+  border-radius: var(--sl-r-sm);
+  box-shadow: inset 0 0 0 1px var(--sl-line);
+}
+.studio-log .studio-empty {
+  margin-top: 6vh;
+  border: 1px dashed var(--sl-line);
+  border-radius: var(--sl-r-lg);
+  padding: 1.25rem 1.375rem;
+}
+.studio-jump {
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-r);
+  background: var(--sl-raised);
+  box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.35);
+}
+
+/* ── The console ──
+   The composer as an opaque panel: the prompt behind its caret glyph,
+   then the control bar on a band of its own. */
+.composer.studio-composer .composer-box.studio-console {
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-r-lg);
+  background: var(--sl-panel);
+  box-shadow:
+    0 1px 0 rgb(0 0 0 / 0.03),
+    0 14px 32px -20px rgb(0 0 0 / 0.4);
+  transition:
+    translate 220ms var(--ease),
+    border-color 160ms var(--ease),
+    box-shadow 180ms var(--ease);
+}
+.composer.studio-composer .composer-box.studio-console:focus-within {
+  border-color: color-mix(in srgb, var(--sl-accent) 55%, var(--sl-line));
+  box-shadow:
+    0 0 0 3px var(--sl-tint),
+    0 14px 32px -20px rgb(0 0 0 / 0.4);
+}
+.composer.studio-composer .composer-box.studio-console[data-dragging] {
+  border-style: dashed;
+  border-color: var(--sl-accent);
+  background: color-mix(in srgb, var(--sl-tint) 60%, var(--sl-panel));
+}
+.studio-prompt {
+  color: var(--sl-accent);
+}
+.composer.studio-composer .studio-bar {
+  border-top: 1px solid var(--sl-line);
+  border-radius: 0 0 calc(var(--sl-r-lg) - 1px) calc(var(--sl-r-lg) - 1px);
+  background: color-mix(in srgb, var(--sl-raised) 45%, transparent);
+}
+
+/* What stacks on the console (the race builder, an approval, a notice)
+   is an opaque panel too: nothing glass floats over the log. */
+.composer.studio-composer .studio-stack,
+.composer.studio-composer .room-notice {
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-r-lg);
+  background-color: var(--sl-panel);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  outline: none;
+  box-shadow: 0 10px 28px -18px rgb(0 0 0 / 0.4);
+}
+.composer.studio-composer .composer-banner.studio-stack {
+  box-shadow:
+    inset 2px 0 0 var(--sl-solid),
+    0 10px 28px -18px rgb(0 0 0 / 0.4);
+}
+
+/* The pickers over the prompt: an opaque list, the row under the keys in
+   the solid accent. */
+.composer.studio-composer .suggest.studio-suggest {
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-r);
+  background-color: var(--sl-raised);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  outline: none;
+  box-shadow: 0 16px 36px -18px rgb(0 0 0 / 0.45);
+}
+.composer.studio-composer .studio-suggest [role="option"] {
+  border-radius: var(--sl-r-sm);
+}
+.composer.studio-composer .studio-suggest [role="option"].on {
+  background-color: var(--sl-solid);
+  color: #fff;
+}
+
+/* The run cluster and the model control. */
+.composer .studio-bar .lead-control.studio-model {
+  border-color: var(--sl-line);
+  border-radius: var(--sl-r-sm);
+  background-color: var(--sl-panel);
+  background-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  outline: none;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.03);
+}
+.composer .studio-bar .lead-control.studio-model:hover,
+.composer .studio-bar .lead-control.studio-model:has([aria-expanded="true"]) {
+  border-color: color-mix(in srgb, var(--sl-accent) 40%, var(--sl-line));
+}
+.studio-model-trigger {
+  border-radius: calc(var(--sl-r-sm) - 1px);
+}
+.studio-model-tile {
+  border-radius: var(--sl-r-xs);
+  background: color-mix(in srgb, var(--hue) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 26%, transparent);
+}
+.studio-model-dot {
+  box-shadow: 0 0 0 2px var(--sl-panel);
+}
+.studio-model .studio-model-sep {
+  background: var(--sl-line);
+}
+.composer .studio-bar .composer-strip .branch-picker,
+.composer .studio-bar .branch-picker {
+  border-radius: var(--sl-r-sm);
+}
+
+/* Send and Stop: labelled keys, the console's one solid accent. */
+.composer.studio-composer .studio-bar .send.studio-send,
+.composer.studio-composer .studio-bar .stop-all.studio-stop {
+  height: 30px;
+  gap: 6px;
+  border: 1px solid var(--sl-line);
+  border-radius: var(--sl-r-sm);
+  padding: 0 6px 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: none;
+  background-image: none;
+}
+.composer.studio-composer .studio-bar .send.studio-send {
+  background-color: transparent;
+  color: var(--text-faint);
+}
+.composer.studio-composer .studio-bar .send.studio-send[data-ready] {
+  border-color: var(--sl-solid);
+  background-color: var(--sl-solid);
+  color: #fff;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--sl-solid) 40%, transparent);
+}
+.composer.studio-composer .studio-bar .send.studio-send[data-ready]:hover {
+  background-color: color-mix(in srgb, var(--sl-solid) 88%, #fff);
+}
+.composer.studio-composer .studio-bar .stop-all.studio-stop {
+  padding: 0 10px;
+  border-color: var(--foreground);
+  background-color: var(--foreground);
+  color: var(--background);
+}
+.composer.studio-composer .studio-bar .stop-all.studio-stop:hover {
+  background-color: color-mix(in srgb, var(--foreground) 85%, transparent);
+}
+.studio-kbd {
+  height: 18px;
+  border-radius: var(--sl-r-xs);
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--sl-line);
+}
+.send.studio-send[data-ready] .studio-kbd {
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+.studio-send-icon {
+  display: none;
+}
+
+/* A narrow bar keeps Send and Stop as square keys. */
+@container bar (max-width: 26rem) {
+  .composer.studio-composer .studio-bar .send.studio-send,
+  .composer.studio-composer .studio-bar .stop-all.studio-stop {
+    width: 30px;
+    padding: 0;
+  }
+  .studio-bar :is(.studio-send-label, .studio-kbd) {
+    display: none;
+  }
+  .studio-bar .studio-send-icon {
+    display: block;
+  }
+}
+
+/* The dock fades the log into the canvas under the console, so the last
+   words never run behind it. */
+.studio-dock::before {
+  content: "";
+  position: absolute;
+  inset: -1.25rem 0 0;
+  z-index: -1;
+  background: linear-gradient(to bottom, transparent, var(--sl-canvas) 55%);
+  pointer-events: none;
+}
+
+/* ── Small windows ──
+   A narrow room tightens the gutter, keeps the rail and its numbers, and
+   lets request heads drop their kind. */
+@media (max-width: 640px) {
+  .studio-log {
+    --sl-node: 20px;
+    --sl-gutter: 28px;
+  }
+  .studio-log .timeline-inner {
+    padding-inline: 0.875rem;
+  }
+  .studio-request-kind,
+  .studio-request-head .studio-sep {
+    display: none;
+  }
+  .studio-worked-hint {
+    display: none;
+  }
+}
+
+:root[data-motion="reduced"] .studio-live-dot::after {
+  animation: none;
+}
+@media (forced-colors: active) {
+  .studio-request .user-card.studio-request-panel,
+  .studio-code,
+  .composer.studio-composer .composer-box.studio-console {
+    border: 1px solid CanvasText;
+  }
+}

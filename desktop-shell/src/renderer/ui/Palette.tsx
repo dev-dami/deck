@@ -1,4 +1,4 @@
-import { Search } from "./icons";
+import { Search, SquareTerminal, ChatCircle, ScrollText } from "./icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeckClient } from "../client";
 import { cn } from "../lib/cn";
@@ -36,6 +36,7 @@ export function Palette({
   onOpenRoom: (project: string, room: string) => void;
   onClose: () => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [pick, setPick] = useState(0);
   const [all] = useState(rooms);
@@ -68,6 +69,9 @@ export function Palette({
     return () => clearTimeout(t);
   }, [q, all]);
   const shown = useMemo(() => searchPalette(q, commands, all, 12, hits), [q, commands, all, hits]);
+  useEffect(() => {
+    box.current?.querySelector('[role=option][aria-selected=true]')?.scrollIntoView({ block: "nearest" });
+  }, [pick, q]);
   const run = (item: PaletteItem | undefined) => {
     if (item === undefined) return;
     onClose();
@@ -95,6 +99,7 @@ export function Palette({
         <div className="flex items-center gap-3 px-4">
           <Search weight="bold" className="size-4.5 shrink-0 text-muted-foreground" />
           <input
+            ref={input}
             aria-label="Search commands and sessions"
             placeholder="Search threads and messages, or > for commands…"
             value={q}
@@ -106,7 +111,7 @@ export function Palette({
             }}
             onKeyDown={(e) => {
               if (e.key === "Escape") onClose();
-              else if (e.key === "ArrowDown") setPick((p) => Math.min(p + 1, shown.length - 1));
+              else if (e.key === "ArrowDown") setPick((p) => Math.max(0, Math.min(p + 1, shown.length - 1)));
               else if (e.key === "ArrowUp") setPick((p) => Math.max(p - 1, 0));
               else if (e.key === "Enter") run(shown[pick]);
               else return;
@@ -114,6 +119,17 @@ export function Palette({
             }}
           />
           <Kbd className="shrink-0 px-1.5 font-mono text-3xs">Esc</Kbd>
+        </div>
+        <div className="studio-search-modes" role="group" aria-label="Search scope">
+          {["Everything", "Commands"].map((scope, index) => (
+            <button type="button" key={scope} aria-pressed={q.trimStart().startsWith(">") === (index === 1)}
+              onClick={() => {
+                const text = q.trimStart().replace(/^>\s*/, "");
+                setQ(index === 1 ? "> " + text : text);
+                setPick(0);
+                input.current?.focus();
+              }}>{scope}</button>
+          ))}
         </div>
         <ul role="listbox" className="flex flex-col gap-0.5 overflow-y-auto border-hairline border-t p-2 empty:hidden">
           {shown.map((item, i) => {
@@ -127,6 +143,7 @@ export function Palette({
                 onMouseEnter={() => setPick(i)}
                 onClick={() => run(item)}
               >
+                {item.type === "action" ? <SquareTerminal aria-hidden /> : item.type === "room" ? <ChatCircle aria-hidden /> : <ScrollText aria-hidden />}
                 {item.type === "action" ? (
                   <>
                     <span className="min-w-0 flex-1 truncate">{item.c.label}</span>
@@ -147,6 +164,7 @@ export function Palette({
           })}
         </ul>
         {shown.length === 0 && <p className="border-hairline border-t px-5 py-6 text-center text-muted-foreground text-sm">Nothing matches.</p>}
+        <footer className="studio-search-help"><Kbd>↑</Kbd><Kbd>↓</Kbd> Navigate <Kbd>↵</Kbd> Open</footer>
       </div>
     </div>
   );

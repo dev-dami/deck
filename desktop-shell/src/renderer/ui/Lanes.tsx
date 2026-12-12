@@ -400,10 +400,11 @@ export function Lanes({
   const { shown, folded } = fitLanes(lanes, (l) => widths.current.get(l.id) ?? GUESS, width, { gap: GAP, lines: LINES, more: MORE });
   const toggle = (id: string) => onFilter(filter === id ? null : id);
   return (
-    // One line of chips under the toolbar, on the sheet with no rule of its own.
+    <div className="studio-roster">
+      <span className="studio-roster-label">Participants</span>
     <div
       ref={box}
-      className="lanes flex min-h-9 shrink-0 flex-wrap content-center items-center gap-1 border-hairline/55 border-b px-3.5 pb-2"
+      className="lanes flex min-w-0 flex-1 min-h-9 shrink-0 flex-wrap content-center items-center gap-1 border-hairline/55 border-b px-3.5 pb-2"
       role="toolbar"
       aria-label="Lanes"
       data-yolo-region=""
@@ -489,6 +490,7 @@ export function Lanes({
           ))}
         </Popover>
       )}
+    </div>
     </div>
   );
 }

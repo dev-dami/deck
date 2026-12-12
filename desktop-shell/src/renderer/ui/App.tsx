@@ -436,6 +436,8 @@ export function App({ bridge }: { bridge: DeckBridge }) {
         <div className="loading grid h-full place-items-center bg-canvas text-muted-foreground text-sm">Loading…</div>
       ) : welcome ? (
         <Welcome
+          recent={recent}
+          onFolder={(dir) => openFolder(dir, "new")}
           bridge={bridge}
           opening={opening}
           failure={failure}

@@ -216,8 +216,8 @@ export const THEMES: readonly ThemeInfo[] = [
     id: "horizon",
     label: "Horizon",
     mode: null,
-    swatch: ["#0c0c0d", "#141415", "#e6e6e8", "#5b8def"],
-    light: ["#f6f6f7", "#ececee", "#1b1b1d", "#2f6fdb"],
+    swatch: ["#101520", "#151c2a", "#ebeff9", "#8bacff"],
+    light: ["#ffffff", "#f3f5fa", "#152038", "#254fd2"],
   },
   {
     id: "aurora",

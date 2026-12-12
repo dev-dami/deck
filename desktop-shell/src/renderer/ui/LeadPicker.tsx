@@ -8,11 +8,11 @@ import { cn } from "../lib/cn";
 import { tintOf } from "../teamGate";
 import { AgentPicker, type NamedAgent, type Pick, type PickerSource } from "./AgentPicker";
 import { EffortDial } from "./EffortDial";
-import { AgentMark } from "./icons";
+import { AgentMark, ChevronsUpDown } from "./icons";
 import { Popover } from "./kit/menu";
 
-// The thread's agent (docs/design/lead-agent-and-subthreads.md): one
-// control in the composer's bar, the agent the person talks to, its model
+// The thread's agent (docs/design/lead-agent-and-subthreads.md): the
+// console's model control, one framed key in the composer's bar, the agent the person talks to, its model
 // and its reasoning effort, after T3 Code's single model-and-effort control.
 // The chip opens the agent picker: a kind or a named agent, then its model
 // and effort. Every message goes to that agent; it calls subagents and
@@ -113,7 +113,7 @@ export function LeadPicker({
   return (
     <div
       ref={box}
-      className="lead-control flex h-7 min-w-0 max-w-72 shrink items-center rounded-full border border-hairline"
+      className="lead-control studio-model flex h-8 min-w-0 max-w-80 shrink items-center rounded-[7px] border border-hairline"
       style={{ "--hue": colour } as CSSProperties}
       data-lead={lead.kind}
     >
@@ -127,8 +127,7 @@ export function LeadPicker({
           <button
             type="button"
             className={cn(
-              "lead-picker group/lead flex h-[26px] min-w-0 shrink cursor-pointer items-center gap-1.5 rounded-full pr-2 pl-2.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-selected",
-              levels.length > 0 && "pr-1.5",
+              "lead-picker studio-model-trigger group/lead flex h-[30px] min-w-0 shrink cursor-pointer items-center gap-2 rounded-[6px] pr-2 pl-2 text-muted-foreground text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-selected",
             )}
             aria-haspopup="menu"
             aria-expanded={open}
@@ -136,12 +135,17 @@ export function LeadPicker({
             title="The agent you talk to; it calls subagents and opens sub-threads itself"
             onClick={() => setOpen((o) => !o)}
           >
-            <AgentMark kind={lead.kind} active={open} fallback={kindMark(theme, lead.kind) || "●"} className="size-3 shrink-0 text-(--hue)" />
-            <span key={swap} className="lead-swap flex min-w-0 items-baseline gap-1.5">
-              <span className="lead-name truncate font-medium text-foreground">{label}</span>
-              {model !== "" && <span className="lead-model hidden truncate text-faint @[34rem]/bar:inline">{model}</span>}
+            {/* The agent's glyph on a tinted tile, its status dot on the
+                tile's corner; then who, and the model it runs in mono. */}
+            <span aria-hidden className="studio-model-tile relative grid size-5 shrink-0 place-items-center rounded-[5px]">
+              <AgentMark kind={lead.kind} active={open} fallback={kindMark(theme, lead.kind) || "●"} className="size-3 shrink-0 text-(--hue)" />
+              <span className={cn("studio-model-dot absolute -right-0.5 -bottom-0.5 size-1.5 rounded-full", STATUS_DOT[status] ?? "bg-muted-foreground/40")} />
             </span>
-            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", STATUS_DOT[status] ?? "bg-muted-foreground/40")} />
+            <span key={swap} className="lead-swap flex min-w-0 items-baseline gap-1.5">
+              <span className="lead-name max-w-40 shrink-0 truncate font-semibold text-foreground">{label}</span>
+              {model !== "" && <span className="lead-model hidden min-w-0 truncate font-mono text-2xs text-muted-foreground @[26rem]/bar:inline">{model}</span>}
+            </span>
+            <ChevronsUpDown aria-hidden className="studio-model-caret size-3 shrink-0 text-faint" />
           </button>
         }
       >
@@ -162,7 +166,7 @@ export function LeadPicker({
       </Popover>
       {levels.length > 0 && (
         <>
-          <span aria-hidden className="h-3.5 w-px shrink-0 bg-hairline" />
+          <span aria-hidden className="studio-model-sep h-4 w-px shrink-0 bg-hairline" />
           <EffortDial levels={levels} effort={effort} model={model !== "" ? model : (running?.label ?? "")} onPick={pickEffort} />
         </>
       )}

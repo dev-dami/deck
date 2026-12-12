@@ -181,12 +181,37 @@ const hue = (colour: string) => ({ "--hue": colour }) as CSSProperties;
 // A tool's output shows this many lines until the person asks for all.
 const OUTPUT_LINES = 40;
 
+// A framed code panel: a slim head strip (what it is, its measure) over a
+// mono body, as the work log shows a command's output or a call's diff.
+function CodePanel({ label, meta, children }: { label: string; meta?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="studio-code mt-1 mb-2 ml-6 overflow-hidden" data-code={label.toLowerCase()}>
+      <div className="studio-code-head flex h-7 items-center gap-2 px-3 text-2xs">
+        <span className="studio-code-label font-medium uppercase">{label}</span>
+        {meta !== undefined && <span className="studio-code-meta ml-auto flex items-center gap-2 font-mono tabular-nums">{meta}</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// +a −r of a unified diff's lines, for its panel's head.
+function diffStat(diff: string): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+") && !line.startsWith("+++")) added++;
+    else if (line.startsWith("-") && !line.startsWith("---")) removed++;
+  }
+  return { added, removed };
+}
+
 function ToolOutput({ output }: { output: string }) {
   const [all, setAll] = useState(false);
   const capped = useMemo(() => capLines(output, OUTPUT_LINES), [output]);
   const cut = !all && capped.cut;
   return (
-    <div className="mt-1 mb-2 ml-6 overflow-hidden rounded-lg bg-surface-1">
+    <CodePanel label="Output" meta={<span>{capped.count} line{capped.count === 1 ? "" : "s"}</span>}>
       <pre className="tool-output max-h-72 overflow-auto px-3.5 py-2.5 font-mono text-(length:--text-code) text-foreground/85">{cut ? capped.text : output}</pre>
       {cut && (
         <button
@@ -197,7 +222,24 @@ function ToolOutput({ output }: { output: string }) {
           Show all <span className="tabular-nums">{capped.count} lines</span>
         </button>
       )}
-    </div>
+    </CodePanel>
+  );
+}
+
+function DiffPanel({ diff, truncated }: { diff: string; truncated?: boolean | undefined }) {
+  const s = useMemo(() => diffStat(diff), [diff]);
+  return (
+    <CodePanel
+      label="Diff"
+      meta={
+        <>
+          <span className="text-diff-addition-foreground">+{s.added}</span>
+          <span className="text-diff-deletion-foreground">−{s.removed}</span>
+        </>
+      }
+    >
+      <DiffView diff={diff} truncated={truncated} />
+    </CodePanel>
   );
 }
 
@@ -268,11 +310,7 @@ function WorkRow({ c, running }: { c: Chunk; running: boolean }) {
         <Caret shown={opens} />
       </summary>
       {output !== "" && <ToolOutput output={output} />}
-      {diff !== "" && (
-        <div className="mt-1 mb-2 ml-6 overflow-hidden rounded-lg bg-surface-1">
-          <DiffView diff={diff} truncated={c.result?.diff_truncated} />
-        </div>
-      )}
+      {diff !== "" && <DiffPanel diff={diff} truncated={c.result?.diff_truncated} />}
     </details>
   );
 }
@@ -467,10 +505,23 @@ function UserMessage({ m, actions }: { m: Message; actions: RoomActions | null }
   const prefs = usePrefs();
   const chunks = chunksOf(m);
   return (
-    <article className="msg msg-user group flex flex-col gap-1" data-role="user" data-mid={m.id} data-arrive={arrival(`msg:${m.id}`)}>
-      {/* The person's turn: a bubble of the accent, on the right. */}
-      <div className="user-card text-message-foreground">
-        <div className="flex flex-col gap-2">
+    <article className="msg msg-user studio-request group flex flex-col" data-role="user" data-mid={m.id} data-arrive={arrival(`msg:${m.id}`)}>
+      {/* The person's turn: a request panel across the log, its head strip
+          naming who asked and when, the words under it. Each one opens a
+          run of the agents' work below it. */}
+      <div className="user-card studio-request-panel text-message-foreground">
+        <header className="msg-head studio-request-head flex h-8 min-w-0 items-center gap-2 px-3 text-2xs">
+          <span aria-hidden className="studio-request-node" />
+          <span className="msg-who studio-eyebrow font-semibold uppercase">You</span>
+          <span aria-hidden className="studio-sep" />
+          <span className="studio-request-kind text-faint">Request</span>
+          {m.edited === true && <span className="text-faint">· edited</span>}
+          <span className="ml-auto flex items-center gap-1.5">
+            {actions !== null && <MessageActions m={m} actions={actions} last={false} />}
+            <time className="text-faint tabular-nums">{formatClock(m.created_at, prefs.clock)}</time>
+          </span>
+        </header>
+        <div className="studio-request-body flex flex-col gap-2 px-4 pt-1 pb-3.5">
           {chunks.map((c, i) =>
             c.k === "text" ? (
               <p key={i} className="user-text whitespace-pre-wrap text-pretty break-words text-prose">
@@ -482,12 +533,6 @@ function UserMessage({ m, actions }: { m: Message; actions: RoomActions | null }
           )}
         </div>
       </div>
-      <header className="msg-head flex h-6 items-center gap-1.5 pe-1 text-2xs text-faint opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
-        <span className="msg-who sr-only">You</span>
-        {actions !== null && <MessageActions m={m} actions={actions} last={false} />}
-        {m.edited === true && <span>edited ·</span>}
-        <time className="tabular-nums">{formatClock(m.created_at, prefs.clock)}</time>
-      </header>
     </article>
   );
 }
@@ -506,8 +551,8 @@ function BriefMessage({ m, b, roster, theme, actions }: { m: Message; b: Brief; 
   const colour = agentColour(b.from, kind, tintOf(agentTint(b.from, roster), prefs.team));
   const title = parent?.title || b.thread;
   return (
-    <article className="msg msg-brief group flex min-w-0 flex-col gap-1" data-role="user" data-from={b.from} data-mid={m.id} data-arrive={arrival(`msg:${m.id}`)} style={hue(colour)}>
-      <div className={cn(CARD, "brief flex flex-col gap-1.5 px-3 py-2.5")}>
+    <article className="msg msg-brief studio-request studio-brief group flex min-w-0 flex-col gap-1" data-role="user" data-from={b.from} data-mid={m.id} data-arrive={arrival(`msg:${m.id}`)} style={hue(colour)}>
+      <div className={cn(CARD, "brief studio-request-panel flex flex-col gap-1.5 px-3 py-2.5")}>
         <header className="brief-head flex min-w-0 items-center gap-1.5 text-xs">
           <CornerDownRight aria-hidden className="size-3.5 shrink-0 text-faint" />
           <span className="shrink-0 text-faint">From</span>
@@ -568,23 +613,38 @@ function AgentMark({ kind, mark, working }: { kind: string; mark: string; workin
 
 // "Worked for 12s · 3 steps ›": a finished reply's work as a calm inline
 // disclosure pill.
+// The most step ticks a fold's strip draws; a longer run shows its count.
+const TICKS = 18;
+
+// What kind of step a chunk is, for its tick in the fold's strip.
+const stepKind = (c: Chunk): string => (c.k === "reasoning" ? "think" : c.k === "tool" ? actionKind(c.call?.name ?? c.result?.name ?? "tool") : "note");
+
+// "Worked for 12s · 3 steps ▮▮▮ Show steps ›": a finished reply's work as one
+// summary bar across the turn, a tick per step in the hue of its kind.
 function WorkFold({ work, took, open, onToggle }: { work: Chunk[]; took: string; open: boolean; onToggle: () => void }) {
-  const steps = work.filter((c) => c.k !== "text").length;
+  const done = work.filter((c) => c.k !== "text");
+  const steps = done.length;
+  const failed = done.some((c) => c.k === "tool" && c.result?.is_error === true);
   return (
     <button
       type="button"
-      className="worked group/worked inline-flex h-7 w-fit cursor-pointer select-none items-center gap-1.5 rounded-full border border-hairline bg-surface-1/75 px-2.5 text-muted-foreground text-xs outline-none transition-colors hover:border-hairline-strong hover:bg-surface-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:border-hairline-strong aria-expanded:bg-surface-1 aria-expanded:text-foreground"
+      className="worked studio-worked group/worked flex h-8 w-full min-w-0 cursor-pointer select-none items-center gap-2 rounded-full border border-hairline px-2.5 text-left text-muted-foreground text-xs outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-foreground"
       aria-expanded={open}
       onClick={onToggle}
+      data-failed={failed ? "" : undefined}
     >
-      <span className="font-medium">{took}</span>
-      <span aria-hidden className="text-faint">
-        ·
-      </span>
-      <span className="text-faint tabular-nums">
+      <ChevronRight className={cn("size-3 shrink-0 text-faint transition-transform duration-200", open && "rotate-90")} />
+      <span className="shrink-0 font-medium text-foreground">{took}</span>
+      <span aria-hidden className="studio-sep" />
+      <span className="shrink-0 text-muted-foreground tabular-nums">
         <Tick value={steps} /> step{steps === 1 ? "" : "s"}
       </span>
-      <ChevronRight className={cn("size-3 text-faint transition-transform duration-200", open && "rotate-90")} />
+      <span aria-hidden className="studio-ticks flex min-w-0 items-center gap-[3px] overflow-hidden">
+        {done.slice(0, TICKS).map((c, i) => (
+          <span key={i} className="studio-tick" data-kind={c.k === "tool" && c.result?.is_error === true ? "failed" : stepKind(c)} />
+        ))}
+      </span>
+      <span className="studio-worked-hint ml-auto shrink-0 text-faint">{open ? "Hide steps" : "Show steps"}</span>
     </button>
   );
 }
@@ -597,7 +657,8 @@ function Working({ since }: { since: string }) {
     return () => clearInterval(t);
   }, []);
   return (
-    <div className="streaming flex h-6 items-baseline gap-2 text-sm" aria-label="writing">
+    <div className="streaming studio-live flex h-6 items-center gap-2 text-sm" aria-label="writing">
+      <span aria-hidden className="studio-live-dot" />
       <span className="shimmer shimmer-hue">Working</span>
       <span className="text-faint text-xs tabular-nums">{formatDuration(tick - toMillis(since))}</span>
     </div>
@@ -640,7 +701,7 @@ const ActionsRow = memo(function ActionsRow({ g, running, mark }: { g: ActionGro
   const CurIcon = cur === null ? null : toolIcon(toolName(cur));
   return (
     <div
-      className="actions-group flex flex-col"
+      className="actions-group studio-group flex flex-col"
       data-actions={g.id}
       data-state={live ? "running" : s.failed > 0 ? "failed" : "done"}
       data-arrive={running ? arrival(`group:${g.id}`) : undefined}
@@ -695,18 +756,29 @@ const ActionsRow = memo(function ActionsRow({ g, running, mark }: { g: ActionGro
 
 // A turn's pieces (actions.ts): text through text(), images as images,
 // lone thinking as a work row, and each run of calls as one ActionsRow.
+// Each piece is a step of the log: work (a run of calls, a lone call or
+// thinking) takes a numbered node on the turn's rail; words and images sit
+// on the rail unnumbered (studio-log.css counts the work).
 function Pieces({ ps, running, mark, text }: { ps: Piece[]; running: boolean; mark: string; text: (c: TextChunk, key: number) => ReactNode }) {
   return (
     <>
       {ps.map((p, i) =>
         p.k === "actions" ? (
-          <ActionsRow key={p.g.id} g={p.g} running={running} mark={mark} />
+          <div key={p.g.id} className="studio-step" data-step="work">
+            <ActionsRow g={p.g} running={running} mark={mark} />
+          </div>
         ) : p.c.k === "text" ? (
-          text(p.c, i)
+          <div key={i} className="studio-step" data-step="text">
+            {text(p.c, i)}
+          </div>
         ) : p.c.k === "image" ? (
-          <Prose key={i} chunks={[p.c]} />
+          <div key={i} className="studio-step" data-step="text">
+            <Prose chunks={[p.c]} />
+          </div>
         ) : (
-          <WorkRow key={i} c={p.c} running={running} />
+          <div key={i} className="studio-step" data-step="work">
+            <WorkRow c={p.c} running={running} />
+          </div>
         ),
       )}
     </>
@@ -813,24 +885,26 @@ function AgentTurn({
   const turnEnd = turnEndOf(t);
   return (
     <article
-      className="msg msg-agent group flex min-w-0 flex-col gap-2"
+      className="msg msg-agent studio-turn group flex min-w-0 flex-col gap-2"
       data-role="assistant"
       data-agent={agent}
       data-mid={t.id}
       data-arrive={arrival(`msg:${t.id}`)}
       data-mids={t.msgs.length > 1 ? t.msgs.map((x) => x.id).join(" ") : undefined}
+      data-live={running ? "" : undefined}
       style={hue(colour)}
     >
-      {/* The agent's glyph and name in its hue: no card, the reply reads
-          as prose on the sheet. */}
-      <header className="msg-head flex h-6 items-center gap-2">
+      {/* The agent's glyph is its node on the log's rail; its name, role
+          and how the turn ended run along the head line, the reply under
+          it as prose. */}
+      <header className="msg-head studio-turn-head flex h-7 min-w-0 items-center gap-2">
         <span className="msg-index inline-flex min-w-0 items-center gap-2">
           <AgentMark kind={kind} mark={mark} working={running} />
           <span className="msg-who truncate font-semibold text-(--hue) text-sm">{agentName(agent)}</span>
           <AgentRole role={agentRole(agent, roster)} className="text-xs" />
         </span>
         {turnEnd !== null && (
-          <span className={cn("msg-turn-end shrink-0 rounded-full bg-surface-1 px-2 py-0.5 font-medium text-2xs ring-1 ring-hairline", TURN_END[turnEnd].tone)} data-turn-end={turnEnd}>
+          <span className={cn("msg-turn-end studio-badge shrink-0 rounded-full bg-surface-1 px-2 py-0.5 font-medium text-2xs ring-1 ring-hairline", TURN_END[turnEnd].tone)} data-turn-end={turnEnd}>
             {TURN_END[turnEnd].label}
           </span>
         )}
@@ -845,25 +919,27 @@ function AgentTurn({
           </span>
         )}
       </header>
-      {folds ? (
-        <>
-          <WorkFold work={work} took={took} open={open} onToggle={fold} />
-          <Fold open={open} className="work-log ml-[5px] flex flex-col gap-1 border-hairline-strong border-l py-1 pl-[18px]">
-            <Pieces ps={worked} running={false} mark={mark} text={muted} />
-          </Fold>
-          {answer.length > 0 && (
-            <div className="flex flex-col gap-3 text-foreground text-prose">
-              <Prose chunks={answer} text={text} />
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="flex flex-col gap-2 text-foreground text-prose">
-          <Pieces ps={all} running={running} mark={mark} text={text} />
-        </div>
-      )}
-      <ArtifactCards messages={t.msgs} />
-      {running && <Working since={m.created_at} />}
+      <div className="studio-turn-body flex min-w-0 flex-col gap-2">
+        {folds ? (
+          <>
+            <WorkFold work={work} took={took} open={open} onToggle={fold} />
+            <Fold open={open} className="work-log studio-steps flex flex-col gap-1 py-1">
+              <Pieces ps={worked} running={false} mark={mark} text={muted} />
+            </Fold>
+            {answer.length > 0 && (
+              <div className="studio-answer flex flex-col gap-3 text-foreground text-prose">
+                <Prose chunks={answer} text={text} />
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="studio-steps studio-steps-live flex flex-col gap-2 text-foreground text-prose">
+            <Pieces ps={all} running={running} mark={mark} text={text} />
+          </div>
+        )}
+        <ArtifactCards messages={t.msgs} />
+        {running && <Working since={m.created_at} />}
+      </div>
     </article>
   );
 }
@@ -942,7 +1018,7 @@ function SubTurn({
   };
   return (
     <article
-      className="msg msg-sub -mt-3 ml-[5px] flex min-w-0 flex-col border-hairline-strong border-l pl-3"
+      className="msg msg-sub studio-sub -mt-3 ml-[5px] flex min-w-0 flex-col border-hairline-strong border-l pl-3"
       data-role="assistant"
       data-agent={t.agent}
       data-parent={parent}
@@ -999,7 +1075,7 @@ function SubTurn({
         </span>
         <ChevronRight className={cn("size-3 shrink-0 text-faint transition-transform duration-200", open && "rotate-90")} />
       </button>
-      <Fold open={open} className="sub-log flex flex-col gap-1 py-1">
+      <Fold open={open} className="sub-log studio-steps flex flex-col gap-1 py-1">
         {node !== undefined && node.error !== "" && <p className="sub-error text-destructive-foreground text-xs">{node.error}</p>}
         <Pieces ps={ps} running={running} mark={mark} text={muted} />
       </Fold>
@@ -1057,7 +1133,7 @@ export const MessageView = memo(function MessageView({
     const question = questionLineOf(m);
     if (question !== null) return <QuestionRow m={m} q={question} />;
     return (
-      <article className="msg msg-system mx-auto max-w-[90%] text-pretty text-center text-muted-foreground text-xs" data-role="system" data-mid={m.id}>
+      <article className="msg msg-system studio-divider-text mx-auto max-w-[90%] text-pretty text-center text-muted-foreground text-xs" data-role="system" data-mid={m.id}>
         <Prose chunks={chunksOf(m)} />
       </article>
     );
@@ -1126,7 +1202,7 @@ export function ChangedFilesCard({ files, onOpen }: { files: ChangedFile[]; onOp
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
   return (
-    <Card className="changed-files animate-enter overflow-hidden bg-surface-1/90 shadow-card" data-changed-files="">
+    <Card className="changed-files studio-changes animate-enter overflow-hidden" data-changed-files="">
       <div className="flex h-11 items-center gap-2.5 pr-2.5 pl-3">
         <button
           type="button"
@@ -1247,7 +1323,7 @@ export function HandoffCard({ from, h, roster, theme }: { from: string; h: Hando
 // to them.
 function EmptyRoom({ roster, theme }: { roster: AgentLine[]; theme: Theme | null }) {
   return (
-    <div className="empty flex animate-enter flex-col gap-2 pt-[8vh]">
+    <div className="empty studio-empty flex animate-enter flex-col gap-2 pt-[8vh]">
       <p className="font-medium text-foreground text-sm">Nothing said here yet.</p>
       {roster.length > 0 && (
         <p className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
@@ -1442,7 +1518,7 @@ export function Timeline({
         <ArtifactLinks.Provider value={artifactLinks}>
           <div className="relative min-h-0 flex-1" data-yolo-region="">
             <div
-              className="timeline h-full overflow-y-auto"
+              className="timeline studio-log h-full overflow-y-auto"
               data-message-count={messages.length}
               ref={ref}
               onScroll={(e) => {
@@ -1457,7 +1533,7 @@ export function Timeline({
                 {more && (
                   <button
                     type="button"
-                    className="older mx-auto h-7 rounded-full px-3 text-faint text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+                    className="older studio-older mx-auto h-7 px-3 text-faint text-xs outline-none transition-colors hover:bg-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
                     onClick={() => void older()}
                     disabled={loading}
                   >
@@ -1482,7 +1558,7 @@ export function Timeline({
                     ) : "role" in m ? (
                       <MessageView m={m} roster={roster} theme={theme} mode={mode} actions={verbs} last={m.id === lastId} />
                     ) : (
-                      <p className="room-note flex items-center gap-3 text-faint text-xs before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
+                      <p className="room-note studio-divider flex items-center gap-3 text-faint text-xs before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
                         {m.text}
                       </p>
                     )
@@ -1494,7 +1570,7 @@ export function Timeline({
             {away && (
               <button
                 type="button"
-                className="jump liquid-thick absolute inset-x-0 bottom-[calc(var(--composer-h,0px)+0.75rem)] z-10 mx-auto flex w-fit h-8 cursor-pointer items-center gap-1.5 rounded-full pr-3.5 pl-3 text-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="jump studio-jump absolute inset-x-0 bottom-[calc(var(--composer-h,0px)+0.75rem)] z-10 mx-auto flex w-fit h-8 cursor-pointer items-center gap-1.5 pr-3.5 pl-3 text-foreground text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 onClick={toBottom}
               >
                 <ArrowDown className="size-3.5" weight="bold" />

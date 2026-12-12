@@ -289,7 +289,7 @@ export function ConnectScreen({
           primary={!pairFirst}
           className="primary"
           icon={<FolderPlus />}
-          label={opening === null ? "Add project…" : `Starting Deck in ${base(opening)}…`}
+          label={opening === null ? "Open a folder…" : `Starting Deck in ${base(opening)}…`}
           hint="A folder on this computer."
           keys={opening === null ? [mac ? "⌘" : "Ctrl", "O"] : undefined}
           disabled={deck === null || opening !== null}

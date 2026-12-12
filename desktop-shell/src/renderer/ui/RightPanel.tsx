@@ -2,6 +2,7 @@ import type { AgentLine, ChangedFile, Session } from "@web/protocol";
 import type { AppState } from "@web/state";
 import {
   ChevronRight,
+  Files,
   ChevronsDownUp,
   ChevronsUpDown,
   FileDiff,
@@ -44,7 +45,6 @@ import { SideChat } from "./SideChat";
 import { TasksPanel } from "./TasksPanel";
 import { WorkPanel } from "./WorkPanel";
 import { actionToast } from "./Toasts";
-import { Badge } from "./kit/badge";
 import { Button } from "./kit/button";
 import { PathTail } from "./kit/path";
 import { Confirm } from "./kit/dialog";
@@ -118,10 +118,10 @@ function FileSection({
     if (focus) ref.current?.scrollIntoView({ block: "start" });
   }, [focus]);
   return (
-    <div ref={ref} className="file mb-2.5 overflow-clip rounded-(--radius-card) border border-hairline bg-surface-1/50 shadow-card last:mb-0">
+    <div ref={ref} data-file-path={f.path} className="file studio-file mb-2.5 rounded-(--radius-card) overflow-clip last:mb-0">
       <div
         className={cn(
-          "file-head group/head sticky top-0 z-10 flex h-9 items-center bg-surface-1 pr-1.5 transition-colors hover:bg-surface-2/80",
+          "file-head group/head sticky top-0 z-10 flex h-9 items-center pr-1.5",
           open && "border-hairline border-b",
         )}
       >
@@ -136,8 +136,8 @@ function FileSection({
           <PathTail path={f.path} className="file-path flex-1 text-xs" />
           <FileLang path={f.path} />
           <span className="flex shrink-0 items-center gap-1 font-mono text-2xs tabular-nums">
-            <span className="del text-diff-deletion-foreground">−{f.removed}</span>
-            <span className="add text-diff-addition-foreground">+{f.added}</span>
+            {f.removed > 0 && <span className="del text-diff-deletion-foreground">−{f.removed}</span>}
+            {f.added > 0 && <span className="add text-diff-addition-foreground">+{f.added}</span>}
           </span>
         </button>
         {onRevert !== null && (
@@ -155,10 +155,10 @@ function FileSection({
   );
 }
 
-// The language of a changed file, in a subtle pill.
+// The language of a changed file, in a small plate.
 function FileLang({ path }: { path: string }) {
   const lang = langOf(path);
-  return lang === null ? null : <span className="file-lang shrink-0 rounded bg-hover px-1 py-0.5 font-mono text-3xs text-faint leading-none">{langName(lang)}</span>;
+  return lang === null ? null : <span className="file-lang shrink-0 rounded-[4px] bg-hover px-1 py-0.5 font-mono text-3xs text-faint leading-none">{langName(lang)}</span>;
 }
 
 function Changes({
@@ -181,10 +181,11 @@ function Changes({
   const [asking, setAsking] = useState<string[] | null>(null);
   const added = files?.reduce((n, f) => n + f.added, 0) ?? 0;
   const removed = files?.reduce((n, f) => n + f.removed, 0) ?? 0;
+  const review = useRef<HTMLDivElement>(null);
   const allClosed = files !== null && files.length > 0 && files.every((f) => closed[f.path] === true);
   return (
     <section aria-label="Changes" className="flex min-h-0 flex-1 flex-col">
-      <PanelBar className="justify-start">
+      <PanelBar className="studio-pane-bar justify-start">
         <span className="font-medium text-foreground">All changes</span>
         {files !== null && files.length > 0 && (
           <span className="font-mono tabular-nums">
@@ -217,8 +218,39 @@ function Changes({
           </Button>
         </div>
       </PanelBar>
+      {files !== null && files.length > 1 && (
+        <label className="studio-file-jump">
+          <Files aria-hidden />
+          <select
+            aria-label="Jump to changed file"
+            value=""
+            onChange={(event) => {
+              const path = event.currentTarget.value;
+              if (!path) return;
+              setClosed((prev) => {
+                const { [path]: _open, ...rest } = prev;
+                return rest;
+              });
+              requestAnimationFrame(() => {
+                const target = review.current?.querySelector<HTMLElement>(`[data-file-path="${CSS.escape(path)}"]`);
+                target?.scrollIntoView({ block: "start" });
+                target?.querySelector<HTMLButtonElement>(".file-head button")?.focus({ preventScroll: true });
+              });
+            }}
+          >
+            <option value="" disabled>Jump to file…</option>
+            {files.map((file) => <option key={file.path} value={file.path}>{file.path}</option>)}
+          </select>
+          {added + removed > 0 && (
+            <span className="studio-delta" aria-hidden>
+              <span style={{ flex: added }} />
+              <span style={{ flex: removed }} />
+            </span>
+          )}
+        </label>
+      )}
       <SplitAllowed.Provider value={wide}>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
+        <div ref={review} className="min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
           {files?.length === 0 && (
             <EmptyState icon={FileDiff} title="No changes yet." hint="Files an agent edits show here with their diff." className="py-16" />
           )}
@@ -347,7 +379,11 @@ export function PanelPane({
   // A wide pane shows a diff split and the graph whole.
   const [measure, wide] = useWide();
   return (
-    <div ref={measure} className={cn("panel-body flex min-h-0 flex-1 flex-col", panel === "graph" ? "overflow-hidden" : "overflow-y-auto")} data-panel={panel}>
+    <div
+      ref={measure}
+      className={cn("panel-body studio-panel-body flex min-h-0 flex-1 flex-col", panel === "graph" ? "overflow-hidden" : "overflow-y-auto")}
+      data-panel={panel}
+    >
       {panel === "preview" ? (
         // A dev server belongs to the project, not to one thread.
         c.project === undefined ? (
@@ -457,7 +493,7 @@ export function PanelPane({
 // The badge a view's tab carries: Tasks counts the room's queue.
 export function PanelBadge({ c, panel, sid }: { c: DeckClient; panel: Panel; sid: string | null }) {
   const queued = useAppSlice(c.store, (s) => (sid === null || panel !== "tasks" ? 0 : (s.queue[sid]?.length ?? 0)));
-  return queued > 0 ? <Badge variant="muted">{queued}</Badge> : null;
+  return queued > 0 ? <span className="studio-pane-count">{queued}</span> : null;
 }
 
 const NO_ROSTER: AgentLine[] = [];

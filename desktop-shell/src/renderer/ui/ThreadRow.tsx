@@ -220,7 +220,8 @@ export const ThreadRow = memo(function ThreadRow({
   const statusSlot = (
     <span
       className={cn(
-        "relative flex h-5 min-w-6 shrink-0 items-center justify-end group-has-[:focus-visible]/sidebar-row:min-w-12 group-hover/sidebar-row:min-w-12",
+        "relative flex h-5 min-w-6 shrink-0 items-center justify-end",
+        (archive === "on" || archive === "busy" || onUnarchive !== undefined) && "group-has-[:focus-visible]/sidebar-row:min-w-12 group-hover/sidebar-row:min-w-12",
         confirm && "min-w-[5.75rem] group-has-[:focus-visible]/sidebar-row:min-w-[5.75rem] group-hover/sidebar-row:min-w-[5.75rem]",
       )}
     >
